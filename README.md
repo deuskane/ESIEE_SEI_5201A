@@ -105,7 +105,14 @@ Les outils utilisés sont :
 - **impulse** (NanoXplore) : génère le bitstream à partir des codes VHDL / Verilog ;
 - **nxbase2** (NanoXplore) : télécharge le bitstream dans le FPGA ;
 - **fusesoc** : gère les IPs et lance les simulations et les synthèses (appelé par les `Makefile` des labos) ;
-- **ghdl** : simulateur VHDL.
+- **ghdl** : simulateur VHDL ;
+- **screen** : terminal série, pour dialoguer avec la carte (9600 bauds) :
+
+  ```bash
+  xterm -T "PicoSoC UART" -e screen /dev/ttyUSB0 9600 &
+  ```
+
+  Pour quitter : `Ctrl-A`, puis `k`, puis `y`.
 
 > [!WARNING]
 > Le port série de la carte (câble USB-UART) passe par la machine virtuelle : configurez son contrôleur USB en **USB 2.0 (EHCI)** ou **USB 3.0 (xHCI)**. Avec le contrôleur USB 1.1, des morceaux entiers des messages de la carte sont perdus.
