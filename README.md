@@ -107,6 +107,9 @@ Les outils utilisés sont :
 - **fusesoc** : gère les IPs et lance les simulations et les synthèses (appelé par les `Makefile` des labos) ;
 - **ghdl** : simulateur VHDL.
 
+> [!WARNING]
+> Le port série de la carte (câble USB-UART) passe par la machine virtuelle : configurez son contrôleur USB en **USB 2.0 (EHCI)** ou **USB 3.0 (xHCI)**. Avec le contrôleur USB 1.1, des morceaux entiers des messages de la carte sont perdus.
+
 ---
 
 ### Environnement matériel
