@@ -1,8 +1,14 @@
 -------------------------------------------------------------------------------
 -- Title      : tb_safety_none
--- Project    : asylum-utils-pkg
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Testbench dedicated to the NONE fault-tolerance algorithm.
+-------------------------------------------------------------------------------
+-- Revisions  :
+-- Date        Version  Author   Description
+-- 2026-09-19  1.0      mrosiere Created
+-- 2026-11-25  1.1      mrosiere Fix typos in messages, add
+--                               report_alert_counters / std.env.stop
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -107,11 +113,13 @@ begin
     log_step("[ALGO NONE] Size");
     for i in 1 to 100 loop
       v_res := i;
-      assert encoded_size(i, SAFETY_NONE) = v_res report "Size missmatch for SAFETY_NONE and len=" & integer'image(i) severity failure;
-      assert decoded_size(v_res, SAFETY_NONE) = i report "Decoded size missmatch for SAFETY_NONE and len=" & integer'image(i) severity failure;
+      assert encoded_size(i, SAFETY_NONE) = v_res report "Size mismatch for SAFETY_NONE and len=" & integer'image(i) severity failure;
+      assert decoded_size(v_res, SAFETY_NONE) = i report "Decoded size mismatch for SAFETY_NONE and len=" & integer'image(i) severity failure;
     end loop;
 
     log_step("PASS: NONE validated");
+    report_alert_counters(FINAL);
+    std.env.stop;
     wait;
   end process stim_proc;
 

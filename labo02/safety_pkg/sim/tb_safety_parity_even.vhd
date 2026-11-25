@@ -1,8 +1,14 @@
 -------------------------------------------------------------------------------
 -- Title      : tb_safety_parity_even
--- Project    : asylum-utils-pkg
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Testbench dedicated to the parity-even algorithm.
+-------------------------------------------------------------------------------
+-- Revisions  :
+-- Date        Version  Author   Description
+-- 2026-09-19  1.0      mrosiere Created
+-- 2026-11-25  1.1      mrosiere Fix typos in messages, add
+--                               report_alert_counters / std.env.stop
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -119,11 +125,13 @@ begin
     log_step("[ALGO PARITY_EVEN] Size");
     for i in 1 to 100 loop
       v_res := i + 1;
-      assert encoded_size(i, SAFETY_PARITY_EVEN) = v_res report "Size missmatch for SAFETY_PARITY_EVEN and len=" & integer'image(i) severity failure;
-      assert decoded_size(v_res, SAFETY_PARITY_EVEN) = i report "Decoded size missmatch for SAFETY_PARITY_EVEN and len=" & integer'image(i) severity failure;
+      assert encoded_size(i, SAFETY_PARITY_EVEN) = v_res report "Size mismatch for SAFETY_PARITY_EVEN and len=" & integer'image(i) severity failure;
+      assert decoded_size(v_res, SAFETY_PARITY_EVEN) = i report "Decoded size mismatch for SAFETY_PARITY_EVEN and len=" & integer'image(i) severity failure;
     end loop;
 
     log_step("PASS: PARITY_EVEN validated");
+    report_alert_counters(FINAL);
+    std.env.stop;
     wait;
   end process stim_proc;
 

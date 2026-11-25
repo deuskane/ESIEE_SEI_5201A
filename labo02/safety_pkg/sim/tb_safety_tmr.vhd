@@ -1,8 +1,14 @@
 -------------------------------------------------------------------------------
 -- Title      : tb_safety_tmr
--- Project    : asylum-utils-pkg
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Testbench dedicated to the TMR algorithm.
+-------------------------------------------------------------------------------
+-- Revisions  :
+-- Date        Version  Author   Description
+-- 2026-09-19  1.0      mrosiere Created
+-- 2026-11-25  1.1      mrosiere Fix typos in messages, add
+--                               report_alert_counters / std.env.stop
 -------------------------------------------------------------------------------
 
 library ieee;
@@ -89,7 +95,7 @@ begin
       dec_i <= v_data;
       wait for 1 ns;
       check_status("[ALGO TMR] 1 error bit " & integer'image(i), '1', '1', det_o, corr_o);
-      assert dec_o = DATA_VAL report "TMR output mismatch asafetyer single-bit correction (bit " & integer'image(i) & ")" severity failure;
+      assert dec_o = DATA_VAL report "TMR output mismatch after single-bit correction (bit " & integer'image(i) & ")" severity failure;
     end loop;
 
     for i in 0 to 1 loop
@@ -100,7 +106,7 @@ begin
         dec_i <= v_data;
         wait for 1 ns;
         check_status("[ALGO TMR] 2 errors bits " & integer'image(i) & "," & integer'image(j), '1', '1', det_o, corr_o);
-        assert dec_o = DATA_VAL report "TMR output mismatch asafetyer two-bit correction (bits " & integer'image(i) & "," & integer'image(j) & ")" severity failure;
+        assert dec_o = DATA_VAL report "TMR output mismatch after two-bit correction (bits " & integer'image(i) & "," & integer'image(j) & ")" severity failure;
       end loop;
     end loop;
 
@@ -111,16 +117,18 @@ begin
     dec_i <= v_data;
     wait for 1 ns;
     check_status("[ALGO TMR] 3 errors bits 0,1,2", '1', '1', det_o, corr_o);
-    assert dec_o = DATA_VAL report "TMR output mismatch asafetyer three-bit correction" severity failure;
+    assert dec_o = DATA_VAL report "TMR output mismatch after three-bit correction" severity failure;
 
     log_step("[ALGO TMR] Size");
     for i in 1 to 100 loop
       v_res := i * 3;
-      assert encoded_size(i, SAFETY_TMR) = v_res report "Size missmatch for SAFETY_TMR and len=" & integer'image(i) severity failure;
-      assert decoded_size(v_res, SAFETY_TMR) = i report "Decoded size missmatch for SAFETY_TMR and len=" & integer'image(i) severity failure;
+      assert encoded_size(i, SAFETY_TMR) = v_res report "Size mismatch for SAFETY_TMR and len=" & integer'image(i) severity failure;
+      assert decoded_size(v_res, SAFETY_TMR) = i report "Decoded size mismatch for SAFETY_TMR and len=" & integer'image(i) severity failure;
     end loop;
 
     log_step("PASS: TMR validated");
+    report_alert_counters(FINAL);
+    std.env.stop;
     wait;
   end process stim_proc;
 
