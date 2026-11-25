@@ -12,7 +12,7 @@
 - [labo02 : Safety Package](#labo02--safety-package)
 - [labo03 : Étude du SoC (USER + Superviseur) et gestion des erreurs](#labo03--étude-du-soc-user--superviseur-et-gestion-des-erreurs)
 - [labo04 : CPU – Registres TMR](#labo04--cpu--registres-tmr)
-- [labo05 : CPU – Banc de registres ECC et Scrubbing](#labo05--banc-de-registres-ecc-et-scrubbing)
+- [labo05 : CPU – Banc de registres ECC et Scrubbing](#labo05--cpu--banc-de-registres-ecc-et-scrubbing)
 - [labo06 : SoC USER – Lock-Step](#labo06--soc-user--lock-step)
 - [labo07 : SoC USER – TMR](#labo07--soc-user--tmr)
 - [Annexe : Contournement d’une erreur dans le compilateur C](#annexe--contournement-dune-erreur-dans-le-compilateur-c)
@@ -21,14 +21,22 @@
 
 ## Préambule
 
-Dans ces séances de TP, nous allons utiliser un System-on-Chip (SoC) académique à base d'un processeur RISC-V et de plusieurs périphériques (GPIO, UART, SPI, Timer, ...), et nous allons rendre le système tolérant aux fautes pour des applications spatiales contraintes.
+Dans ces séances de TP, nous allons rendre tolérant aux fautes un System-on-Chip (SoC) académique, pour une application spatiale.
 
-Les TPs sont découpés en 4 grandes étapes :
+Ce SoC, **PicoSoC**, est construit autour du processeur RISC-V **WardRV** (jeu d'instructions RV32I) et de plusieurs périphériques (GPIO, UART, SPI, I2C, PWM, Timer, ...). Il comprend deux parties :
 
-1. **Prise en main** de l'environnement logiciel et matériel (*labo01*).
-2. **Implémentation des techniques de sûreté** dans une bibliothèque dédiée (*labo02* : Safety Package).
-3. **Modification directe des sources du CPU** pour intégrer les mécanismes de sûreté au cœur du processeur (*labo03*, *labo04* et *labo05*).
-4. **Modification directe des sources du SoC** (`cpu_safety`) pour sécuriser le système par duplication (*labo06* : Lock-Step) puis triplication (*labo07* : TMR).
+- le **SoC USER** (applicatif), qui exécute l'application ;
+- le **SoC superviseur**, qui surveille le SoC USER et le réinitialise en cas d'erreur.
+
+Les TPs comptent 7 labos, répartis sur 4 séances de 4 h :
+
+| Étape | Labo | Ce que vous modifiez |
+|---|---|---|
+| Prise en main de l'environnement logiciel et matériel | *labo01* | un circuit simple, sous Impulse |
+| Techniques de sûreté dans une bibliothèque dédiée | *labo02* | votre bibliothèque `safety_pkg` (parité, TMR, ECC) |
+| Étude du SoC et du superviseur | *labo03* | rien : analyse du SoC et résultats de référence |
+| Sûreté au cœur du processeur | *labo04*, *labo05* | les sources du CPU WardRV : registres TMR, puis banc de registres ECC avec *scrubbing* |
+| Sûreté au niveau du SoC | *labo06*, *labo07* | le module `cpu_safety` du SoC : duplication (Lock-Step), puis triplication (TMR) du CPU |
 
 > [!IMPORTANT]
 > Les premiers labos sont dirigistes ; la difficulté et l'autonomie requise sont croissantes.
@@ -52,14 +60,15 @@ Ce rapport possède les sections suivantes :
 
 - **Introduction**
   - Explication des enjeux d’un circuit numérique pour une application spatiale (effets des radiations, SEE, SEU, SEL).
-- **Outils et environnement** (labo 01)
-  - Prise en main des outils (Impulse, flux NanoXplore), complexité et problèmes rencontrés.
-- **Safety Package** (labo 02)
+- **Outils et environnement** (labo01)
+  - Prise en main des outils (Impulse, flot NanoXplore), complexité et problèmes rencontrés.
+  - Réponses aux questions du labo01.
+- **Safety Package** (labo02)
   - Présentation de la bibliothèque de protection de données.
   - Avantages et inconvénients de la parité paire par rapport à la parité impaire.
   - Tableau comparatif des 4 approches (None, Parité, TMR, ECC 32b) : nombre d'erreurs détectées et corrigées « à coup sûr ».
   - Synthèse et comparaison des ressources sous Impulse.
-- **Étude du SoC & Superviseur** (labo 03)
+- **Étude du SoC & Superviseur** (labo03)
   - Inventaire des éléments mémorisants du CPU et des signaux d'erreurs.
   - Explication du rôle du superviseur et des actions entreprises.
   - Réponses obligatoires aux 4 questions d'analyse d'impact d'un SEE :
@@ -68,15 +77,15 @@ Ce rapport possède les sections suivantes :
     3. Que se passe-t-il si un SEE intervient dans le processeur du SoC superviseur ?
     4. Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC superviseur ?
   - Résultats de référence (ressources LUT/DFF et $F_{\max}$).
-- **CPU durci : Registres TMR & ECC/Scrubbing** (labo 04 & labo 05)
+- **CPU durci : Registres TMR & ECC/Scrubbing** (labo04 & labo05)
   - Modifications apportées aux sources HDL du CPU.
   - Réponse à la question : nombre de cycles minimum et maximum avant la correction d'une erreur par le *scrubber*.
   - Résultats de synthèse (ressources LUT/DFF, impact sur $F_{\max}$).
-- **SoC USER Lock-Step** (labo 06)
+- **SoC USER Lock-Step** (labo06)
   - Modifications apportées au module `cpu_safety`.
   - Réponses aux questions sur `LOCK_STEP_DEPTH` (rôle, valeur optimale entre 0, 2 et 10).
   - Résultats de synthèse et performances.
-- **SoC USER TMR** (labo 07)
+- **SoC USER TMR** (labo07)
   - Implémentation du TMR au niveau système.
   - Résultats de synthèse et performances.
 - **Conclusion**
@@ -92,15 +101,17 @@ Pour réaliser ce TP, l'environnement logiciel est encapsulé dans une machine v
 > **Login**    : user  
 > **Password** : user
 
+Les outils utilisés sont :
+- **impulse** (NanoXplore) : génère le bitstream à partir des codes VHDL / Verilog ;
+- **nxbase2** (NanoXplore) : télécharge le bitstream dans le FPGA ;
+- **fusesoc** : gère les IPs et lance les simulations et les synthèses (appelé par les `Makefile` des labos) ;
+- **ghdl** : simulateur VHDL.
+
 ---
 
 ### Environnement matériel
 
 Ce TP utilise la carte de développement DK625 intégrant un FPGA rad-hard NX1H35S de la société NanoXplore (35K LUTs).
-
-Deux outils principaux sont utilisés :
-- **impulse** : génère le bitstream à partir des codes VHDL / Verilog.
-- **nxbase** / **nxbase2** : télécharge le bitstream dans le FPGA.
 
 ![image](doc/ressources/Devkit_ng_medium.jpg)
 
@@ -110,10 +121,14 @@ Deux outils principaux sont utilisés :
 
 | Documentation | Lien |
 |---------------|------|
-| CPU | [ug129](https://docs.amd.com/v/u/en-US/ug129) |
+| SoC | [PicoSoC](https://github.com/deuskane/asylum-soc-picosoc/tree/student) |
+| CPU | [WardRV](https://github.com/deuskane/asylum-processor-WardRV) |
+| Jeu d'instructions | [The RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual/releases) |
 | Devkit | [NanoXplore_NX1H35S_DevKitV3_User_Guide](https://files.nanoxplore.com/f/79d605999def475da0ec/) |
 | Schematics | [NanoXplore_NX1H35S_DevKitV3_Schematics](https://files.nanoxplore.com/f/c5dcf72c018e44939a2f) |
 | NG-MEDIUM | [NanoXplore NX1H35AS Datasheet](https://files.nanoxplore.com/f/5ad5e8a333654fb2ac76) |
+
+Une copie des documents NanoXplore est disponible dans `doc/NG_MEDIUM`.
 
 ---
 
@@ -123,38 +138,71 @@ Les sources de la formation sont hébergées sur le dépôt Git principal.
 Pour récupérer l'environnement de travail :
 
 ```bash
-git clone https://github.com/deuskane/ESIEE_SEI_5201A.git
+git clone -b 2026_2027 https://github.com/deuskane/ESIEE_SEI_5201A.git
 ```
 
 ---
 
 ## labo01 : Prise en main de l'outil Impulse
 
-Dans cette première partie, nous allons prendre en main l’environnement logiciel **impulse**.
+Dans cette première partie, vous allez prendre en main l'environnement **Impulse** de NanoXplore, sur un circuit très simple : les interrupteurs de la carte commandent ses LEDs.
 
-1. Éditez le fichier *labo01/hdl/labo01.vhd* pour réaliser la fonctionnalité illustrée ci-dessous :
-   ![image](doc/ressources/labo-labo01.png)
+Vous allez dérouler tout le flot FPGA : description VHDL, synthèse, affectation des E/S, placement, routage, génération du bitstream, puis programmation de la carte.
 
-2. Dans le répertoire *labo01/project*, lancez la commande **impulse**.
+### Spécification
+
+![image](doc/ressources/labo-labo01.png)
+
+| Port | Direction | Largeur | Fonction |
+|---|---|---|---|
+| `switch_i` | entrée | 6 bits | interrupteurs S1 à S6 |
+| `led_n_o` | sortie | 8 bits | LEDs LD1 à LD8, **actives à l'état bas** |
+
+- `led_n_o[5:0]` est l'inverse de `switch_i[5:0]`.
+- `led_n_o[7:6]` est forcé à `0`.
+
+### Travail demandé
+
+1. Éditez le fichier `labo01/src/labo01.vhd` : déclarez les ports de l'entité `labo01` et décrivez son architecture.
+
+2. Dans le répertoire `labo01`, créez le répertoire `build`, placez-vous dedans, puis lancez la commande **impulse**.
+
    ![image](doc/ressources/labo-impulse_starting.png)
 
-3. Créez un nouveau projet (Create New Project ou File/Project) :
+3. Créez un nouveau projet (*Create New Project* ou *File > Project*) :
    - **Onglet « 1. Set Project Information »**
      - Project Name : `labo01`
-     - Path : `labo01/project`
+     - Path : `labo01/build`
+
+     ![image](doc/ressources/labo-impulse_project_1.png)
+
    - **Onglet « 2. Add Sources »**
-     - Ajouter `labo01/hdl/labo01.vhd`
-     - Top cell name : `labo01`
+     - Ajoutez `labo01/src/labo01.vhd`
+     - Top Cell Name : `labo01`
+     - Top Cell Library : `work`
+
+     ![image](doc/ressources/labo-impulse_project_2.png)
+
+   - **Onglet « 3. Add Constraints »** : rien à ajouter.
    - **Onglet « 4. Select Devices »**
      - Device : `NG-MEDIUM`
      - Package : `LGA-625`
-   - **Onglet « 5. Project Summary »** : Vérifiez puis cliquez sur **Finish**.
 
-4. Sauvegardez votre projet (`File > Save Project`).
+     ![image](doc/ressources/labo-impulse_project_4.png)
 
-5. **Synthèse** : Cliquer sur *Synthesis*. Complétez le fichier `labo01.vhd` jusqu'à ce que la synthèse s'exécute sans erreur.
+   - **Onglet « 5. Project Summary »** : vérifiez, puis cliquez sur **Finish**.
 
-6. **Affectation des E/S** : Configurez la cartographie selon le tableau ci-dessous :
+     ![image](doc/ressources/labo-impulse_project_5.png)
+
+4. Sauvegardez votre projet (*File > Save Project*).
+
+   La fenêtre principale contient la liste des sources (*Project*), les étapes du flot (*Flow Navigator* : SYNTHESIS, PLACE, ROUTE, BITSTREAM) et une console Python. Chaque action de l'interface est enregistrée en Python dans le fichier `Transcript.py`.
+
+   ![image](doc/ressources/labo-impulse_work.png)
+
+5. **Synthèse** : lancez *SYNTHESIS*. Corrigez `labo01.vhd` jusqu'à ce que la synthèse s'exécute sans erreur.
+
+6. **Affectation des E/S** (onglet *I/O*) : affectez chaque port à une broche du FPGA, selon le tableau ci-dessous.
 
    | HDL Name | FPGA Name | PCB Name |
    |---|---|---|
@@ -173,21 +221,41 @@ Dans cette première partie, nous allons prendre en main l’environnement logic
    | switch_i[4] | IOB10_D09N | S5 |
    | switch_i[5] | IOB10_D04N | S6 |
 
+   Réglez ensuite la tension de chaque banc d'E/S :
+
    | Bank Name | Voltage |
    |---|---|
    | IOB0 | 3.3V |
    | IOB1 | 3.3V |
    | IOB10 | 1.8V |
 
-   Exportez la configuration dans `labo01/hdl/pads.py`.
+   Ces tensions sont imposées par la carte (voir le *DevKit User Guide*, § 3.3.2).
+
+   Exportez cette configuration dans `labo01/src/pads.py`.
 
 7. Sauvegardez le projet.
-8. Exécutez : **Place**, **Route**, puis **Bitstream**.
-9. Téléchargez le bitstream sur la carte (depuis `labo01/nxmap`) :
+
+8. Lancez **Place**, **Route**, puis **Bitstream**.
+
+   Le rapport des ressources utilisées est disponible dans le menu *Reports*. Il doit ressembler à celui-ci :
+
+   ![image](doc/ressources/labo01_instances.png)
+
+9. Téléchargez le bitstream sur la carte (depuis `labo01/build/nxmap`) :
 
    ```bash
    nxbase2 labo01.nxb
    ```
+
+10. Vérifiez sur la carte le comportement des LEDs pour chaque position des interrupteurs.
+
+> [!TIP]
+> Si Impulse refuse de démarrer à cause de la licence, relancez le serveur de licences avec `scripts/license_restart.sh`.
+
+### Questions
+
+1. Combien de LUTs et de DFFs votre circuit utilise-t-il ? Justifiez ces nombres à partir de votre code VHDL.
+2. Les interrupteurs sont sur un banc à 1.8V, les LEDs sur des bancs à 3.3V. Comment un interrupteur à 1.8V peut-il piloter une LED à 3.3V ?
 
 ---
 
