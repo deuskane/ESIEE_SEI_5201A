@@ -261,85 +261,134 @@ Vous allez dérouler tout le flot FPGA : description VHDL, synthèse, affectatio
 
 ## labo02 : Safety Package
 
-Dans ce laboratoire, vous allez concevoir et valider une bibliothèque VHDL de sûreté de fonctionnement pour protéger des mots de données contre les erreurs de bits (SEU).
+Dans ce laboratoire, vous allez concevoir et valider une bibliothèque VHDL de sûreté de fonctionnement, `safety_pkg`, qui protège un mot de données contre les erreurs de bits (SEU). Vous la réutiliserez dans les labos suivants.
 
-1. Placez-vous dans le dossier `labo02/safety_pkg`.
+### Mise en place
 
-   Le dossier contient un fichier **safety_pkg.core**. Il est utilisé par l'outil **fusesoc** ([https://github.com/olofk/fusesoc](https://github.com/olofk/fusesoc)). Ce logiciel gère les IPs et aide à créer, construire et simuler des SoC.
+1. Placez-vous dans le dossier `labo02` et exécutez le script d'initialisation :
 
-   Les appels à **fusesoc** sont encapsulés dans un **Makefile**.
+   ```bash
+   cd labo02
+   ./init.sh
+   ```
 
-   Vous pouvez afficher l'aide avec la règle *help* :
+   Ce script :
+   - récupère les sources du SoC (`asylum-soc-picosoc`, branche `student`), utilisées à partir du labo03 ;
+   - déclare dans **fusesoc** la bibliothèque d'IPs `asylum-cores`, dont dépend `safety_pkg`.
+
+2. Placez-vous dans le dossier `labo02/safety_pkg`.
+
+   Le fichier **safety_pkg.core** décrit l'IP pour l'outil **fusesoc** ([https://github.com/olofk/fusesoc](https://github.com/olofk/fusesoc)) : ses sources, ses dépendances et ses cibles (simulations, synthèses). Ce logiciel gère les IPs et aide à créer, construire et simuler des SoC.
+
+   Les appels à **fusesoc** sont encapsulés dans un **Makefile**. La règle *help* affiche les variables, les règles et la liste des cibles :
 
    ```bash
    make help
    ```
 
-1. Le dossier contient également 2 répertoires :
-   - **hdl** : sources de l'IP
-   - **sim** : tests unitaires de l'IP
+### Organisation de l'IP
 
-   Dans ce labo, vous devez compléter le corps du package (`hdl/safety_pkg_body.vhd`)
+| Fichier | Rôle |
+|---|---|
+| `hdl/safety_pkg.vhd` | déclaration du package (API) : **ne pas modifier** |
+| `hdl/safety_pkg_body.vhd` | corps du package : **à compléter** |
+| `hdl/safety_enc.vhd`, `hdl/safety_dec.vhd` | encodeur et décodeur, construits avec `encode` et `decode` |
+| `hdl/safety_dff.vhd` | registre protégé : encodeur, registre, décodeur |
+| `sim/tb_safety_*.vhd` | un banc de test par schéma de protection (fournis) |
+| `syn/top_safety_dff.vhd` | top de synthèse : un registre protégé de `WIDTH` bits, entrées et sorties registrées |
 
-   Ce package définit 5 schémas de protection :
-   - **None**: aucune protection
-   - **Parité Paire**: ajout d'un bit de parité paire
-   - **Parité Impaire**: ajout d'un bit de parité impaire
-   - **TMR**: Triple Modular Redundancy avec vote majoritaire
-   - **ECC**: SEC-DED / code de Hamming.
+### Spécification
 
-   L'API contient 4 fonctions:
-   - `encoded_size`: retourne la taille du vecteur en incluant les bits de redondance.
-   - `decoded_size`: retourne la taille du vecteur en excluant les bits de redondance.
-   - `encode`: retourne la donnée avec les bits de redondances
-   - `decode`: retourne la donnée (corrigée si possible) avec les drapeaux suivants :
-     - `error_detected` : est à 1 si une erreur (corrigée ou non) a été détectée
-     - `error_corrected` : est à 1 si la fonction decode à corrigé une erreur.
+Le package définit 5 schémas de protection :
 
-   Pour lancer simulation, il faut utiliser la règle correspondante :
+| Schéma | Type (surcharge) | Générique (`safety_algo_t`) | Taille encodée pour `n` bits de donnée |
+|---|---|---|---|
+| Aucune protection | `SAFETY_NONE` | `USE_NONE` | `n` |
+| Parité paire | `SAFETY_PARITY_EVEN` | `USE_PARITY_EVEN` | `n + 1` |
+| Parité impaire | `SAFETY_PARITY_ODD` | `USE_PARITY_ODD` | `n + 1` |
+| TMR : triplication et vote majoritaire | `SAFETY_TMR` | `USE_TMR` | `3n` |
+| ECC : code de Hamming étendu (SEC-DED) | `SAFETY_ECC` | `USE_ECC` | `n + r + 1`, avec `r` le plus petit entier tel que $2^r \ge n + r + 1$ |
+
+Chaque schéma a son propre type énuméré : les fonctions sont **surchargées** sur ce type (par exemple `encode(data, SAFETY_TMR)`). Les entités (`safety_enc`, `safety_dec`, `safety_dff`) choisissent le schéma par leur générique `SAFETY_ALGO` (`USE_NONE`, `USE_TMR`, ...).
+
+L'API contient 4 fonctions :
+- `encoded_size(data_len, safety)` : taille du vecteur encodé (donnée et bits de redondance) ;
+- `decoded_size(data_len, safety)` : taille de la donnée, sans les bits de redondance ;
+- `encode(data, safety)` : la donnée avec ses bits de redondance ;
+- `decode(data_enc, safety)` : la donnée, corrigée si possible, et l'état du décodage :
+  - `error_detected` : à `1` si une erreur (corrigée ou non) a été détectée ;
+  - `error_corrected` : à `1` si `decode` a corrigé une erreur.
+
+La procédure `decode` (utilisée par `safety_dec`) appelle la fonction `decode` : elle est déjà écrite.
+
+Format du mot encodé :
+- **Parité paire / impaire** : le bit de parité est ajouté en poids fort (`parité & data`). En parité paire, le mot encodé contient un nombre pair de bits à `1` ; en parité impaire, un nombre impair.
+- **TMR** : les trois copies sont concaténées (`data & data & data`) ; le décodage est un vote majoritaire bit à bit.
+- **ECC** : l'ordre des bits de donnée et de contrôle est libre, du moment que `encode` et `decode` sont cohérents.
+
+### Travail demandé
+
+Le corps du package (`hdl/safety_pkg_body.vhd`) implémente déjà le schéma *None*. Pour les autres schémas, les fonctions marquées `-- TODO` s'arrêtent sur une assertion (par exemple `encode SAFETY_PARITY_EVEN : TODO`) : complétez-les.
+
+1. Lancez la simulation du schéma *None*, qui doit passer :
+
    ```bash
    make sim_safety_none
    ```
 
-   Pour lancer la synthèse sur FPGA, il faut utiliser la règle correspondante :
+   Chaque banc de test encode une donnée de 4 bits, vérifie le décodage sans erreur, puis injecte des erreurs (1, 2 ou 3 bits inversés) et vérifie `error_detected`, `error_corrected` et la donnée décodée. Il vérifie aussi `encoded_size` et `decoded_size`.
+
+2. Implémentez les schémas dans cet ordre, en validant chacun par sa simulation :
+
+   | Schéma | Simulation |
+   |---|---|
+   | Parité paire | `make sim_safety_parity_even` |
+   | Parité impaire | `make sim_safety_parity_odd` |
+   | TMR | `make sim_safety_tmr` |
+   | ECC | `make sim_safety_ecc` |
+
+   Pour lancer toutes les simulations :
+
    ```bash
-   make emu_ng_medium_safety_dff_none
+   make nonreg
    ```
 
-   - Le rapport d'utilisation du FPGA est disponible ici :
+3. **Synthèse** : chaque schéma a une cible de synthèse pour le FPGA NG-MEDIUM, avec un registre protégé de 32 bits :
 
-     `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_none-nxmap/work/routing/instances.rpt`
+   | Schéma | Cible |
+   |---|---|
+   | None | `make emu_ng_medium_safety_dff_none` |
+   | Parité paire | `make emu_ng_medium_safety_dff_parity_even` |
+   | Parité impaire | `make emu_ng_medium_safety_dff_parity_odd` |
+   | TMR | `make emu_ng_medium_safety_dff_tmr` |
+   | ECC | `make emu_ng_medium_safety_dff_ecc` |
 
-   - Le rapport de timing est disponible ici :
+   La synthèse, le placement et le routage utilisent les outils NanoXplore (ceux d'Impulse), appelés par **fusesoc**.
 
-     `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_none-nxmap/work/routing/general.log`
+   Pour la cible `emu_ng_medium_safety_dff_<schéma>` :
+
+   - le rapport d'utilisation du FPGA est disponible ici :
+
+     `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_<schéma>-nxmap/work/routing/instances.rpt`
+
+   - le rapport de timing est disponible ici :
+
+     `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_<schéma>-nxmap/work/routing/general.log`
 
    Pour lancer une **STA** complète :
 
    ```bash
-   cd  build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_none-nxmap
-
+   cd build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_<schéma>-nxmap
    make sta
    ```
 
-   Les rapports de timings sont disponibles ici :
-   
-   - `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_none-nxmap/work/logsPython/Summary_Routed3_worstcase.timing`
-   - `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_none-nxmap/work/logsPython/Summary_Routed3_typical.timing`
-   - `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_none-nxmap/work/logsPython/Summary_Routed3_bestcase.timing`
+   Les rapports de timing sont alors disponibles dans le dossier `work/logsPython` (`Summary_Routed3_worstcase.timing`, `Summary_Routed3_typical.timing`, `Summary_Routed3_bestcase.timing`), avec des rapports plus complets.
 
-   Des rapports plus complets sont disponibles dans le même dossier
+### Questions
 
-1. Implémenter la variante **Parité paire**
-
-
-4. **Questions à traiter** :
-   - **Parité** : Quels sont les avantages et les inconvénients de la parité paire par rapport à la parité impaire ?
-   - **Comparaison** : Réaliser un tableau comparatif des 4 approches précisant le nombre d'erreurs détectées et corrigées « à coup sûr ».
-
-5. **Simulation et Synthèse** :
-   - Écrire des bancs de tests avec injection d'erreurs.
-   - Effectuer la synthèse sous **Impulse** et comparer la consommation de ressources FPGA (LUTs, DFFs) pour chaque mode.
+1. **Parité** : quels sont les avantages et les inconvénients de la parité paire par rapport à la parité impaire ?
+2. **Comparaison** : réalisez un tableau comparatif des 4 approches (None, Parité, TMR, ECC) précisant, pour une donnée de 32 bits, le nombre de bits de redondance et le nombre d'erreurs détectées et corrigées « à coup sûr ».
+3. **Ressources** : réalisez un tableau des ressources (LUTs, DFFs) et de la fréquence maximale ($F_{\max}$) des 5 cibles de synthèse. Commentez.
 
 ---
 
