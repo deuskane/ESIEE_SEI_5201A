@@ -1,8 +1,8 @@
 #-----------------------------------------------------------------------------
 # Title      : Makefile
-# Project    : PicoSoC
+# Project    : ESIEE SEI-5201A
 #-----------------------------------------------------------------------------
-# File       : PicoSoC.vhd
+# File       : Makefile
 # Author     : Mathieu Rosiere
 #-----------------------------------------------------------------------------
 # Description: Makefile to execute fusesoc
@@ -13,6 +13,7 @@
 # Date        Version  Author   Description
 # 2024-12-31  1.0      mrosiere	Created
 # 2025-01-22  1.1      mrosiere Delete impulse target
+# 2026-11-25  1.2      mrosiere Header : Project and File fields
 #-----------------------------------------------------------------------------
 
 #=============================================================================

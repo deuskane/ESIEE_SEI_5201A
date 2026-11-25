@@ -1,8 +1,15 @@
 -------------------------------------------------------------------------------
 -- Title      : top_safety_dff
--- Project    : asylum-utils-pkg
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Safety wrapper with input/output pipelining around safety_dff.
+-------------------------------------------------------------------------------
+-- Copyright (c) 2026
+-------------------------------------------------------------------------------
+-- Revisions  :
+-- Date        Version  Author  Description
+-- 2026-09-19  1.0      mrosiere Created
+-- 2026-11-25  1.1      mrosiere Header : Project field, revision block
 -------------------------------------------------------------------------------
 
 library ieee;

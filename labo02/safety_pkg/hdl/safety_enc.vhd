@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- Title      : safety_enc
--- Project    :
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Encoder for Fault Tolerance
 -------------------------------------------------------------------------------
@@ -9,6 +9,7 @@
 -- Revisions  :
 -- Date        Version  Author  Description
 -- 2026-07-15  1.0      mrosiere Created
+-- 2026-11-25  1.1      mrosiere Header : Project field
 -------------------------------------------------------------------------------
 library ieee;
 use     ieee.std_logic_1164.all;

@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- Title      : safety_pkg
--- Project    :
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Fault Tolerance Package
 -------------------------------------------------------------------------------
@@ -11,6 +11,7 @@
 -- 2026-07-07  1.0      mrosiere Created
 -- 2026-09-08  1.1      mrosiere Add decoded_size function
 --                               Add decode procedure
+-- 2026-11-25  1.2      mrosiere Header : Project field
 -------------------------------------------------------------------------------
 library ieee;
 use     ieee.std_logic_1164.all;

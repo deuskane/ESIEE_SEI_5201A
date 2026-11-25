@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- Title      : safety_pkg
--- Project    :
+-- Project    : ESIEE SEI-5201A
 -------------------------------------------------------------------------------
 -- Description: Fault Tolerance Package
 -------------------------------------------------------------------------------
@@ -11,6 +11,8 @@
 -- 2026-07-07  1.0      mrosiere Created
 -- 2026-09-08  1.1      mrosiere Add decoded_size function
 --                               Add decode procedure
+-- 2026-11-25  1.2      mrosiere No "when others" in the case of safety_algo_t
+--                               (every value is listed : GHDL -Wothers)
 -------------------------------------------------------------------------------
 library ieee;
 use     ieee.std_logic_1164.all;
@@ -38,9 +40,6 @@ package body safety_pkg is
                 return encoded_size(data_len, SAFETY_ECC);
             when USE_TMR         =>
                 return encoded_size(data_len, SAFETY_TMR);
-            when others          =>
-                assert false report "encoded_size: unknown safety_algo_t: " & safety_algo_t'IMAGE(safety) severity failure;
-                return 0;
         end case;
     end function;
 
@@ -89,9 +88,6 @@ package body safety_pkg is
                 return decoded_size(data_len, SAFETY_ECC);
             when USE_TMR         =>
                 return decoded_size(data_len, SAFETY_TMR);
-            when others          =>
-                assert false report "decoded_size: unknown safety_algo_t: " & safety_algo_t'IMAGE(safety) severity failure;
-                return 0;
         end case;
     end function;
     
@@ -140,9 +136,6 @@ package body safety_pkg is
                 return encode(data, SAFETY_ECC);
             when USE_TMR         =>
                 return encode(data, SAFETY_TMR);
-            when others          =>
-                assert false report "encode: unknown safety_algo_t: " & safety_algo_t'IMAGE(safety) severity failure;
-                return encode(data, SAFETY_NONE);
         end case;
     end function;
 
@@ -193,9 +186,6 @@ package body safety_pkg is
                 return decode(data_enc, SAFETY_ECC);
             when USE_TMR         =>
                 return decode(data_enc, SAFETY_TMR);
-            when others          =>
-                assert false report "decode: unknown safety_algo_t: " & safety_algo_t'IMAGE(safety) severity failure;
-                return decode(data_enc, SAFETY_NONE);
         end case;
     end function;
 
