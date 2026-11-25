@@ -2,18 +2,22 @@ CAPI=2:
 
 #-----------------------------------------------------------------------------
 # Title      : Safety Package
-# Project    : Asylum
+# Project    : ESIEE SEI-5201A
 #-----------------------------------------------------------------------------
 # File       : safety_pkg.core
 # Author     : mrosiere
 #-----------------------------------------------------------------------------
-# Description: 
+# Description: Safety package (student version of asylum:utils:pkg ft_pkg) :
+#              parity, TMR and ECC encode/decode functions, encoder,
+#              decoder and protected register (safety_dff)
 #-----------------------------------------------------------------------------
 # Copyright (c) 2026
 #-----------------------------------------------------------------------------
 # Revisions  :
 # Date        Version  Author   Description
 # 2026-09-16  1.0.0    mrosiere Created
+# 2026-11-25  1.0.0    mrosiere Emu SAFETY_ALGO parameter is safety_algo_t
+#                               (USE_NONE ... USE_ECC, was 0 ... 4)
 #-----------------------------------------------------------------------------
 
 name        : asylum:utils:safety:1.0.0
@@ -128,13 +132,13 @@ targets:
   emu_ng_medium_safety_dff_none : &emu_ng_medium_safety_dff_none
   #---------------------------------------
     << : *default
-    description  : NanoXplore NG_MEDIUM with tf_dff none
+    description  : NanoXplore NG_MEDIUM with safety_dff none
     default_tool : nxmap
     filesets_append :
       - syn
     parameters   :
       - WIDTH=32
-      - SAFETY_ALGO=0
+      - SAFETY_ALGO=USE_NONE
       - SELF_REFRESH=false
     tools:
       nxmap:
@@ -147,33 +151,33 @@ targets:
   emu_ng_medium_safety_dff_parity_odd:
   #---------------------------------------
     << : *emu_ng_medium_safety_dff_none
-    description  : NanoXplore NG_MEDIUM with tf_dff parity_odd
+    description  : NanoXplore NG_MEDIUM with safety_dff parity_odd
     parameters_append   :
-      - SAFETY_ALGO=1
+      - SAFETY_ALGO=USE_PARITY_ODD
 
   #---------------------------------------
   emu_ng_medium_safety_dff_parity_even:
   #---------------------------------------
     << : *emu_ng_medium_safety_dff_none
-    description  : NanoXplore NG_MEDIUM with tf_dff parity_even
+    description  : NanoXplore NG_MEDIUM with safety_dff parity_even
     parameters_append   :
-      - SAFETY_ALGO=2
+      - SAFETY_ALGO=USE_PARITY_EVEN
 
   #---------------------------------------
   emu_ng_medium_safety_dff_tmr:
   #---------------------------------------
     << : *emu_ng_medium_safety_dff_none
-    description  : NanoXplore NG_MEDIUM with tf_dff tmr
+    description  : NanoXplore NG_MEDIUM with safety_dff tmr
     parameters_append   :
-      - SAFETY_ALGO=3
+      - SAFETY_ALGO=USE_TMR
 
   #---------------------------------------
   emu_ng_medium_safety_dff_ecc:
   #---------------------------------------
     << : *emu_ng_medium_safety_dff_none
-    description  : NanoXplore NG_MEDIUM with tf_dff ecc
+    description  : NanoXplore NG_MEDIUM with safety_dff ecc
     parameters_append   :
-      - SAFETY_ALGO=4
+      - SAFETY_ALGO=USE_ECC
 
 #=========================================
 parameters :
@@ -186,9 +190,9 @@ parameters :
     paramtype   : generic
 
   SAFETY_ALGO :
-    description : Fault Tolerant Algo
-    datatype    : int
-    default     : 0
+    description : Safety Algo (safety_algo_t literal USE_NONE, USE_PARITY_ODD, USE_PARITY_EVEN, USE_TMR, USE_ECC)
+    datatype    : str
+    default     : USE_NONE
     paramtype   : generic
 
   SELF_REFRESH :
