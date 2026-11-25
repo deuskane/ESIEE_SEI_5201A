@@ -13,6 +13,7 @@
 --                               Add decode procedure
 -- 2026-11-25  1.2      mrosiere No "when others" in the case of safety_algo_t
 --                               (every value is listed : GHDL -Wothers)
+--                               TODO functions report "<function> <algo> : TODO"
 -------------------------------------------------------------------------------
 library ieee;
 use     ieee.std_logic_1164.all;
@@ -51,24 +52,28 @@ package body safety_pkg is
     function encoded_size(data_len : natural; safety : safety_parity_odd_t) return natural is
     begin
         -- TODO
+        assert false report "encoded_size SAFETY_PARITY_ODD : TODO" severity failure;
         return encoded_size(data_len,SAFETY_NONE);
     end function;
 
     function encoded_size(data_len : natural; safety : safety_parity_even_t) return natural is
     begin
         -- TODO
+        assert false report "encoded_size SAFETY_PARITY_EVEN : TODO" severity failure;
         return encoded_size(data_len,SAFETY_NONE);
     end function;
 
     function encoded_size(data_len : natural; safety : safety_ecc_t) return natural is
     begin
         -- TODO
+        assert false report "encoded_size SAFETY_ECC : TODO" severity failure;
         return encoded_size(data_len,SAFETY_NONE);
     end function;
 
     function encoded_size(data_len : natural; safety : safety_tmr_t) return natural is
     begin
         -- TODO
+        assert false report "encoded_size SAFETY_TMR : TODO" severity failure;
         return encoded_size(data_len,SAFETY_NONE);
     end function;
 
@@ -99,24 +104,28 @@ package body safety_pkg is
     function decoded_size(data_len : natural; safety : safety_parity_odd_t) return natural is
     begin
         -- TODO
+        assert false report "decoded_size SAFETY_PARITY_ODD : TODO" severity failure;
         return decoded_size(data_len,SAFETY_NONE);
     end function;
 
     function decoded_size(data_len : natural; safety : safety_parity_even_t) return natural is
     begin
         -- TODO
+        assert false report "decoded_size SAFETY_PARITY_EVEN : TODO" severity failure;
         return decoded_size(data_len,SAFETY_NONE);
     end function;
 
     function decoded_size(data_len : natural; safety : safety_ecc_t) return natural is
     begin
         -- TODO
+        assert false report "decoded_size SAFETY_ECC : TODO" severity failure;
         return decoded_size(data_len,SAFETY_NONE);
     end function;
 
     function decoded_size(data_len : natural; safety : safety_tmr_t) return natural is
     begin
         -- TODO
+        assert false report "decoded_size SAFETY_TMR : TODO" severity failure;
         return decoded_size(data_len,SAFETY_NONE);
     end function;
 
@@ -148,6 +157,7 @@ package body safety_pkg is
     function encode(data : std_logic_vector; safety : safety_parity_odd_t) return std_logic_vector is
     begin
         -- TODO
+        assert false report "encode SAFETY_PARITY_ODD : TODO" severity failure;
         return encode(data,SAFETY_NONE);
 
     end function;
@@ -155,18 +165,21 @@ package body safety_pkg is
     function encode(data : std_logic_vector; safety : safety_parity_even_t) return std_logic_vector is
     begin
         -- TODO
+        assert false report "encode SAFETY_PARITY_EVEN : TODO" severity failure;
         return encode(data,SAFETY_NONE);
     end function;
 
     function encode(data : std_logic_vector; safety : safety_tmr_t) return std_logic_vector is
     begin
         -- TODO
+        assert false report "encode SAFETY_TMR : TODO" severity failure;
         return encode(data,SAFETY_NONE);
     end function;
 
     function encode(data : std_logic_vector; safety : safety_ecc_t) return std_logic_vector is
     begin
         -- TODO
+        assert false report "encode SAFETY_ECC : TODO" severity failure;
         return encode(data,SAFETY_NONE);
     end function;
 
@@ -201,24 +214,28 @@ package body safety_pkg is
     function decode(data_enc : std_logic_vector; safety : safety_parity_odd_t) return safety_dec_t is
     begin
         -- TODO
+        assert false report "decode SAFETY_PARITY_ODD : TODO" severity failure;
         return decode(data_enc,SAFETY_NONE);
     end function;
 
     function decode(data_enc : std_logic_vector; safety : safety_parity_even_t) return safety_dec_t is
     begin
         -- TODO
+        assert false report "decode SAFETY_PARITY_EVEN : TODO" severity failure;
         return decode(data_enc,SAFETY_NONE);
     end function;
 
     function decode(data_enc : std_logic_vector; safety : safety_tmr_t) return safety_dec_t is
     begin
         -- TODO
+        assert false report "decode SAFETY_TMR : TODO" severity failure;
         return decode(data_enc,SAFETY_NONE);
     end function;
 
     function decode(data_enc : std_logic_vector; safety : safety_ecc_t) return safety_dec_t is
     begin
         -- TODO
+        assert false report "decode SAFETY_ECC : TODO" severity failure;
         return decode(data_enc,SAFETY_NONE);
     end function;
 
