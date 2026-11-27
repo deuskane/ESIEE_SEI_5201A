@@ -106,13 +106,13 @@ Les outils utilisés sont :
 - **nxbase2** (NanoXplore) : télécharge le bitstream dans le FPGA ;
 - **fusesoc** : gère les IPs et lance les simulations et les synthèses (appelé par les `Makefile` des labos) ;
 - **ghdl** : simulateur VHDL ;
-- **screen** : terminal série, pour dialoguer avec la carte (9600 bauds) :
+- **screen** : terminal série, pour dialoguer avec la carte (9600 bauds), lancé par le script `tools/uart/uart.sh` du SoC (voir le labo03). Pour quitter : `Ctrl-A`, puis `k`, puis `y` ;
+- **openocd** (0.12, par exemple xPack OpenOCD) et **gdb** RISC-V (`gdb-multiarch` ou `riscv-none-elf-gdb`) : debug du processeur sur la carte par JTAG ;
+- **python3** : `hwla2vcd.py`, qui reconstruit les captures de l'analyseur logique embarqué (HWLA) ;
+- **gtkwave** : visualisation des chronogrammes (simulations, captures du HWLA).
 
-  ```bash
-  xterm -T "PicoSoC UART" -e screen /dev/ttyUSB0 9600 &
-  ```
-
-  Pour quitter : `Ctrl-A`, puis `k`, puis `y`.
+> [!IMPORTANT]
+> Accès aux câbles USB sans `sudo` : une seule fois, après le labo02 (qui récupère le SoC), lancez `asylum-soc-picosoc/tools/udev/install.sh`, puis fermez et rouvrez la session.
 
 > [!WARNING]
 > Le port série de la carte (câble USB-UART) passe par la machine virtuelle : configurez son contrôleur USB en **USB 2.0 (EHCI)** ou **USB 3.0 (xHCI)**. Avec le contrôleur USB 1.1, des morceaux entiers des messages de la carte sont perdus.
@@ -404,34 +404,115 @@ Le corps du package (`hdl/safety_pkg_body.vhd`) implémente déjà le schéma *N
 
 ## labo03 : Étude du SoC (USER + Superviseur) et gestion des erreurs
 
+Dans ce laboratoire, vous étudiez le SoC **sans aucune protection** (configuration `soc1`) : un processeur WardRV dans le SoC USER, et un SoC superviseur qui le surveille. Vous observez ce qui se passe quand une faute est injectée, et vous mesurez les **résultats de référence** (ressources et fréquence) auxquels seront comparés les labos suivants.
+
 À partir de ce laboratoire, nous ne modifions plus le Safety Package : les modifications s'effectuent **directement dans les sources du processeur et du SoC**.
 
-![picosoc-overview.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/assets/picosoc-overview.png)
+![picosoc-overview.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-overview.png)
 
-1. Placez-vous dans le dossier `labo03` et exécutez le script d'importation :
+### Mise en place
+
+1. Placez-vous dans le dossier `labo03` et exécutez le script d'initialisation : il copie le SoC du labo02.
 
    ```bash
    cd labo03
-   ./import.sh
+   ./init.sh
+   cd asylum-soc-picosoc
+   make help
    ```
 
-2. **Analyse du CPU** :
-   - Établir le listing complet des éléments mémorisants du CPU (registres, pointeurs, bascules d'état de la FSM).
-   - Relever l'ensemble des signaux d'erreurs générés par le CPU.
+2. Le README du SoC (`asylum-soc-picosoc/README.md`) décrit son architecture, ses configurations et ses cibles. Les configurations des labos sont :
 
-3. **Étude du Superviseur** :
-   - Analyser l'architecture du SoC superviseur et les actions de sûreté qu'il déclenche en cas de défaillance.
+   | Configuration | Superviseur | Sûreté du SoC USER | Labos |
+   |---|---|---|---|
+   | `soc1` | oui | aucune (`SAFETY = "none"`) | labo03 à labo05 |
+   | `soc2` | oui | Lock-Step (à écrire) | labo06 |
+   | `soc3` | oui | TMR (à écrire) | labo07 |
 
-4. **Questions d'analyse d'impact (SEE)** :
+### Analyse du SoC
+
+1. **Processeur (WardRV)** : à partir des sources du CPU (dépôt [asylum-processor-WardRV](https://github.com/deuskane/asylum-processor-WardRV), dossier `hdl/fsm`), établissez la liste complète de ses éléments mémorisants (compteur de programme, banc de registres, état de la machine à états, registres internes...), **hors module de debug** (`WardRV_fsm_debug*`) **et hors registres de contrôle et d'état** (CSR, `WardRV_fsm_csr`). Pour chacun, indiquez sa taille et ce qu'une inversion d'un de ses bits provoquerait.
+
+2. **Superviseur** : à partir de `hdl/PicoSoC_top.vhd`, `hdl/cpu_safety.vhd` et du programme du superviseur `esw/system/supervisor.c` :
+   - quels signaux du SoC USER le superviseur observe-t-il (`diff_o` de `cpu_safety`, contrôleur d'interruptions du superviseur) ?
+   - quelles actions déclenche-t-il quand une erreur est signalée ?
+   - avec `SAFETY = "none"`, que peut-il détecter ?
+
+### Simulation
+
+Lancez les simulations de la configuration `soc1` :
+
+```bash
+make sim_soc1_wardrv_fsm_fault_c_user_loop_sequence    # l'application de référence : la suite des lignes Loop
+make sim_soc1_wardrv_fsm_fault_c_user_loop_fault_none  # une faute injectée, sans protection
+```
+
+L'application de référence (`esw/demo/user_loop.c`) recopie les interrupteurs sur les LEDs et affiche à chaque tour de boucle une ligne `Loop <numéro> <nombre pseudo-aléatoire>` (générateur xorwow, en hexadécimal). La suite est toujours la même après un reset : `Loop 00000000 0EB70507`, `Loop 00000001 DBF10AA0`... Une ligne fausse ou absente montre que le processeur s'est trompé.
+
+Les chronogrammes (`dut.fst`) sont dans le dossier de build de chaque cible et s'ouvrent avec `gtkwave`.
+
+### Sur la carte
+
+1. **Câble USB-UART** sur le point de test **TP2** de la carte (banc 0, 3,3 V) :
+
+   | TP2 | Signal du SoC | Câble |
+   |---|---|---|
+   | 1 | GND | GND |
+   | 2 | RX | TXD |
+   | 3 | TX | RXD |
+   | 4 | CTS* | RTS |
+   | 5 | RTS* | CTS |
+
+   Ne branchez pas le VCC du câble. Interrupteurs **S5 et S6 à 0** (UART utilisateur).
+
+2. **Bitstream** (synthèse, placement, routage et programmation de la carte) :
+
+   ```bash
+   make emu_ng_medium_soc1_wardrv_fsm_fault
+   ```
+
+3. **Terminal** :
+
+   ```bash
+   tools/uart/uart.sh /dev/ttyUSB0 9600
+   ```
+
+   Le terminal affiche les lignes `Loop` de l'application de référence.
+
+4. **Entrées / sorties de la carte** :
+
+   | Élément | Rôle |
+   |---|---|
+   | S1 à S4 | interrupteurs du SoC USER, recopiés sur LD1 à LD4 |
+   | S11 | reset |
+   | S8, S9, S10 | injection d'une faute dans la copie 0, 1 ou 2 du processeur |
+   | LD9 à LD11 | compteur du superviseur : nombre de resets du SoC USER |
+
+5. **Injection de faute** : appuyez brièvement sur **S8**.
+   - Que deviennent les lignes `Loop` du terminal et les LEDs LD1 à LD4 ?
+   - Le superviseur réagit-il (LD9 à LD11) ? Pourquoi ?
+   - Comment le système revient-il à un fonctionnement normal ? Par quelle ligne l'application repart-elle ?
+
+### Résultats de référence
+
+Relevez les ressources (LUT, DFF) et la fréquence maximale du SoC `soc1`, comme au labo02 :
+
+- utilisation du FPGA : `build/asylum_soc_PicoSoC_<version>/emu_ng_medium_soc1_wardrv_fsm_fault-nxmap/work/routing/instances.rpt` ;
+- timing : `general.log` du même dossier, et la STA complète par `make sta` dans le dossier de la cible.
+
+Ces chiffres sont la référence des labos 04 à 07.
+
+### Questions
+
+1. Liste des éléments mémorisants du processeur (hors debug et hors CSR), avec leur taille et l'effet d'une inversion de bit.
+2. Rôle du superviseur et actions entreprises ; ce qu'il peut détecter en configuration `soc1`.
+3. Analyse d'impact d'un SEE :
    - Que se passe-t-il si un SEE intervient dans l'un des processeurs applicatifs ?
    - Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC applicatif ?
    - Que se passe-t-il si un SEE intervient dans le processeur du SoC superviseur ?
    - Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC superviseur ?
-
-5. **Simulation, Synthèse et Validation** :
-   - Lancer la simulation avec l'application de référence.
-   - Effectuer la synthèse sous Impulse pour extraire les métriques de référence (ressources LUT/DFF et $F_{\max}$).
-   - Valider le fonctionnement sur la carte DK625.
+4. Observations de l'injection de faute sur la carte.
+5. Résultats de référence : LUT, DFF et $F_{\max}$.
 
 ---
 
