@@ -518,28 +518,62 @@ Ces chiffres sont la référence des labos 04 à 07.
 
 ## labo04 : CPU – Registres TMR
 
-Dans ce laboratoire, vous allez modifier **directement le code VHDL du CPU** pour sécuriser l'ensemble de ses registres internes.
+Dans ce laboratoire, vous modifiez **directement le code VHDL du processeur WardRV** : chacun de ses registres internes est triplé, avec un vote majoritaire, grâce au registre protégé `safety_dff` de votre Safety Package (labo02). Les désaccords entre copies sont signalés au superviseur.
 
-1. Placez-vous dans le dossier `labo04` et importez les sources :
+Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug et les registres de contrôle et d'état (CSR) ne sont pas modifiés.
+
+### Mise en place
+
+1. Placez-vous dans le dossier `labo04` et exécutez le script d'initialisation :
 
    ```bash
    cd labo04
-   ./import.sh
+   ./init.sh
    ```
 
-2. **Modification du CPU** :
-   - Modifier le CPU pour remplacer les registres standards par des registres TMR (triplés avec voteurs majoritaires).
-   - Interconnecter les signaux d'erreurs/désaccords du CPU.
+   Ce script :
+   - copie le SoC du labo03 (`asylum-soc-picosoc`) ;
+   - récupère les sources du processeur (`asylum-processor-WardRV`), à la version utilisée par le SoC ;
+   - déclare dans **fusesoc** votre copie du processeur (elle remplace celle de la bibliothèque `asylum-cores`) et votre Safety Package du labo02.
 
-3. **Simulation** :
-   - Injecter des erreurs dans les registres pendant l'exécution pour vérifier la tolérance aux fautes.
+2. Les sources du cœur sont dans `asylum-processor-WardRV/hdl/fsm` : `WardRV_fsm.vhd` (machine à états, compteur de programme, instruction...), `WardRV_fsm_fetch.vhd`, `WardRV_fsm_memory.vhd`... Ne modifiez ni les fichiers du debug (`WardRV_fsm_debug*`, `hdl/debug`) ni `WardRV_fsm_csr.vhd`.
 
-4. **Synthèse et Évaluation** :
-   - Synthétiser la conception sous Impulse.
-   - Évaluer le surcoût en surface (LUTs, DFFs) et l'impact sur la fréquence maximale d'horloge ($F_{\max}$).
+3. Pour utiliser votre Safety Package dans le processeur, ajoutez `asylum:utils:safety` à la liste `depend` du fileset `files_hdl` de `asylum-processor-WardRV/WardRV.core`, puis `use asylum.safety_pkg.all;` dans les fichiers VHDL concernés.
 
-5. **Validation** :
-   - Valider l'exécution sur la carte.
+### Travail demandé
+
+1. **Injection d'erreur dans le processeur** : le TAP d'injection du SoC fournit à chaque processeur 3 impulsions d'injection (registre INJECT, commande OpenOCD `picosoc_inject_cpu <processeur> <masque>`), qui arrivent sur l'entrée `inject_i` (3 bits) de `cpu_wrapper`, encore inutilisée.
+   - Ajoutez une entrée d'injection de 3 bits à `sbi_WardRV_fsm` et à `WardRV_fsm`, et reliez-la à `inject_i` dans `cpu_wrapper`.
+   - Dans `WardRV_fsm`, une impulsion sur le bit 0 inverse le bit 2 du compteur de programme (`pc_r`).
+   - Sur la carte (bitstream avec le debug, `emu_ng_medium_soc1_wardrv_fsm_fault_debug`, voir le README du SoC pour OpenOCD) : `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
+
+2. **Registres TMR** : remplacez chaque registre du cœur relevé au labo03 (hors banc de registres, debug et CSR) par une instance de `safety_dff` avec `SAFETY_ALGO => USE_TMR`.
+   - `safety_dff` écrit `data_i` quand `we_i = '1'` : pour chaque registre, écrivez sa valeur suivante et sa condition d'écriture.
+   - Un registre d'un type énuméré (par exemple l'état de la machine à états) doit être converti en vecteur pour être stocké.
+   - L'impulsion `k` de l'étape 1 inverse maintenant un bit de **la copie `k`** du compteur de programme : ajoutez pour cela une entrée d'injection de 3 bits (une par copie) à votre `safety_dff` (labo02).
+
+3. **Signal d'erreur** : regroupez les `error_detected_o` de tous les registres TMR en un signal d'erreur du processeur, et faites-le remonter jusqu'au superviseur :
+   - un nouveau port de sortie du cœur (`WardRV_fsm`), puis de `sbi_WardRV_fsm` ;
+   - dans le SoC (`asylum-soc-picosoc`), à travers `cpu_wrapper` et `cpu_safety` : avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` porte ce signal d'erreur.
+
+4. **Simulation** : le comportement du processeur ne doit pas changer.
+
+   ```bash
+   make sim_soc1_wardrv_fsm_fault_c_user_loop_sequence   # l'application de référence
+   make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
+   ```
+
+5. **Synthèse et évaluation** : générez le bitstream (`make emu_ng_medium_soc1_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF) et la fréquence maximale, comme au labo03.
+
+6. **Validation sur la carte** : l'application de référence doit afficher la même suite de lignes `Loop` qu'au labo03, y compris après `picosoc_inject_cpu 0 0x1` (une copie fausse) ; le superviseur est prévenu du désaccord (LD9 à LD11). Et avec `picosoc_inject_cpu 0 0x3` (deux copies fausses en même temps) ?
+
+### Questions
+
+1. Effet de l'injection sur le compteur de programme, sans puis avec le TMR, avec une puis deux copies fausses.
+2. Liste des registres triplés, avec leur taille : combien de bascules le TMR ajoute-t-il ?
+3. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
+4. Que fait le superviseur quand un registre TMR signale un désaccord ? Est-ce l'action la plus adaptée, alors que le vote a déjà corrigé l'erreur ?
+5. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
 
