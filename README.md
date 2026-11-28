@@ -637,28 +637,59 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
 
 ## labo06 : SoC USER – Lock-Step
 
-Dans ce laboratoire, la protection est portée au niveau système en modifiant **directement le module `cpu_safety`** du SoC.
+Dans ce laboratoire, la protection est portée au niveau système : le processeur du SoC USER est **dupliqué**, la seconde copie s'exécute avec quelques cycles de retard, et leurs sorties sont comparées en permanence (*lock-step*). Vous écrivez ce mode dans le module `cpu_safety` du SoC (configuration `soc2`).
 
-1. Placez-vous dans le dossier `labo06` et importez les sources :
+![picosoc-cpu_safety-lock_step.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-cpu_safety-lock_step.png)
+
+### Mise en place
+
+1. Placez-vous dans le dossier `labo06` et exécutez le script d'initialisation : il copie le SoC et le processeur du labo05, avec leurs bibliothèques **fusesoc**.
 
    ```bash
    cd labo06
-   ./import.sh
+   ./init.sh
    ```
 
-2. **Modification de `cpu_safety`** :
-   - Modifier `cpu_safety` pour intégrer le fonctionnement en mode Lock-Step (duplication et comparaison pas-à-pas des sorties).
+2. Dans `asylum-soc-picosoc/hdl/cpu_safety.vhd`, le mode `SAFETY = "lock-step"` (bloc `gen_lock_step`) est vide : il s'arrête sur une assertion `not implemented`. Le commentaire au-dessus du bloc donne la spécification ; le mode `SAFETY = "none"` (bloc `gen_none`) sert de modèle pour instancier un processeur.
 
-   ![picosoc-cpu_safety-lock_step.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/assets/picosoc-cpu_safety-lock_step.png)
+3. Les cibles de la configuration `soc2` commencent par `_` (elles échouent tant que le lock-step n'est pas écrit) :
 
-3. **Questions à traiter** :
-   - À quoi sert le paramètre générique `LOCK_STEP_DEPTH` ?
-   - Quelle valeur faut-il attribuer à `LOCK_STEP_DEPTH` entre **0**, **2** et **10** ? Justifier votre choix.
+   | Cible | Rôle |
+   |---|---|
+   | `_sim_soc2_wardrv_fsm_fault_c_user_loop` | simulation : application de référence, puis injection de faute |
+   | `_emu_ng_medium_soc2_wardrv_fsm_fault` | bitstream de la carte |
+   | `_emu_ng_medium_soc2_wardrv_fsm_fault_debug` | bitstream de la carte avec le debug (OpenOCD, HWLA, injection par JTAG) |
 
-4. **Simulation, Synthèse et Validation** :
-   - Valider la détection des erreurs en simulation.
-   - Synthétiser sous Impulse pour évaluer l'impact en ressources et en fréquence.
-   - Valider sur la carte.
+### Travail demandé
+
+1. **Lock-step dans `cpu_safety`** :
+   - deux copies du processeur (`cpu_wrapper`) ; la copie 0 pilote les sorties de `cpu_safety` ;
+   - la copie 1 s'exécute `LOCK_STEP_DEPTH` cycles après la copie 0 : ses entrées sont celles de la copie 0 retardées par `LOCK_STEP_DEPTH` registres ;
+   - les sorties de la copie 0, retardées elles aussi, sont comparées aux sorties de la copie 1 : une différence met à `1` le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` jusqu'au reset ;
+   - les erreurs non corrigées de chaque copie (`error_detected and not error_corrected`, labo04) s'ajoutent à ce bit ;
+   - injection : `inject_error_i(i)` inverse un bit de l'instruction de la copie `i` (comme dans `gen_none`), et les 4 bits de la copie `i` de `inject_cpu_i` vont à l'entrée `inject_i` de son `cpu_wrapper`.
+
+2. **Simulation** :
+
+   ```bash
+   make _sim_soc2_wardrv_fsm_fault_c_user_loop
+   ```
+
+   Le scénario `sequence` vérifie que l'application de référence fonctionne ; le scénario `fault_lock_step` injecte une faute dans chaque copie et vérifie que le superviseur la voit et fait un reset du SoC USER. Dans les chronogrammes, mesurez le nombre de cycles entre l'injection et la levée de `diff_o`.
+
+3. **Synthèse et évaluation** : générez le bitstream (`make _emu_ng_medium_soc2_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF, RAM) et la fréquence maximale.
+
+4. **Validation sur la carte** :
+   - S8 (copie 0) puis S9 (copie 1) : le superviseur fait un reset du SoC USER (LD9 à LD11) et les lignes `Loop` repartent de 0 ;
+   - avec le debug (`_emu_ng_medium_soc2_wardrv_fsm_fault_debug`) : `picosoc_inject_cpu 1 0x1` (injection dans le processeur de la copie 1), et capture du HWLA (`picosoc_hwla_dump`) : le HWLA se déclenche sur l'injection et enregistre `diff` ; relevez le délai entre l'injection et la détection.
+
+### Questions
+
+1. À quoi sert le paramètre générique `LOCK_STEP_DEPTH` ? Quelle valeur faut-il lui attribuer entre **0**, **2** et **10** ? Justifiez votre choix.
+2. Délai entre l'injection et la détection, en simulation et sur la carte (HWLA). De quoi dépend-il ?
+3. Une faute qui ne modifie aucune sortie du processeur est-elle détectée ? Donnez un exemple.
+4. Le lock-step détecte, mais ne corrige pas : que fait le superviseur ? Que perd l'application ?
+5. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ par rapport aux labos précédents.
 
 ---
 
