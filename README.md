@@ -86,6 +86,7 @@ Ce rapport possède les sections suivantes :
 - **CPU durci : banc de registres ECC et scrubbing** (labo05)
   - Modifications apportées au banc de registres (ECC, injection, *scrubber*).
   - Nombre de cycles minimum et maximum avant la correction d'une erreur par le *scrubber* ; utilité du *scrubbing*.
+  - Effet d'une erreur simple et d'une erreur double (`0x8`, `0xC`) ; contenu de la RAM au démarrage et après un reset.
   - Résultats de synthèse de l'ECC et du *scrubber* (LUT, DFF, RAM, $F_{\max}$), éléments restant sans protection.
 - **SoC USER Lock-Step** (labo06)
   - Modifications apportées au module `cpu_safety`.
@@ -551,7 +552,7 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
 
 ### Travail demandé
 
-1. **Injection d'erreur dans le processeur** : le TAP d'injection du SoC fournit à chaque processeur 4 impulsions d'injection (registre INJECT, commande OpenOCD `picosoc_inject_cpu <processeur> <masque>`), qui arrivent sur l'entrée `inject_i` (4 bits) de `cpu_wrapper`, encore inutilisée. Ce labo utilise les bits 0 à 2, le bit 3 sert au labo05.
+1. **Injection d'erreur dans le processeur** : le TAP d'injection du SoC fournit à chaque processeur 4 impulsions d'injection (registre INJECT, commande OpenOCD `picosoc_inject_cpu <processeur> <masque>`), qui arrivent sur l'entrée `inject_i` (4 bits) de `cpu_wrapper`, encore inutilisée. Ce labo utilise les bits 0 et 1, les bits 2 et 3 servent au labo05.
    - Ajoutez une entrée d'injection de 4 bits à `sbi_WardRV_fsm` et à `WardRV_fsm`, et reliez-la à `inject_i` dans `cpu_wrapper`.
    - Dans `WardRV_fsm`, une impulsion sur le bit 0 inverse le bit 2 du compteur de programme (`pc_r`).
    - Sur la carte (bitstream avec le debug, `emu_ng_medium_soc1_wardrv_fsm_fault_debug`, voir le README du SoC pour OpenOCD) : `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
@@ -572,7 +573,7 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
    - dans `cpu_safety` du SoC, avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` vaut `error_uncorrected` : seule une erreur **non corrigée** est signalée au superviseur, qui fait alors un reset du SoC USER.
 
 4. **Registres TMR** : passez les registres protégés en `SAFETY_ALGO => USE_TMR`.
-   - L'impulsion `k` de l'étape 1 inverse maintenant le bit 2 de **la copie `k`** du compteur de programme : complétez `inject_i` de `safety_dff` pour le TMR (bit `k` vers la copie `k`).
+   - Les bits 0 et 1 de l'entrée d'injection du processeur inversent maintenant le bit 2 de **la copie 0 ou 1** du compteur de programme : complétez `inject_i` de `safety_dff` pour le TMR (bit `k` vers la copie `k` ; la copie 2 n'est pas injectée, bit 2 de `inject_i` à `'0'`).
 
 5. **Simulation** (avec la parité, puis avec le TMR) : le comportement du processeur ne doit pas changer.
 
@@ -628,7 +629,9 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
    - le mot écrit est codé par `encode`, chacun des deux mots lus est décodé par `decode` ;
    - les deux décodeurs (seulement pour un port qui lit) s'ajoutent aux signaux d'erreur du processeur (`error_corrected`, `error_uncorrected`, labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER.
 
-2. **Injection d'erreur** : implémentez l'injection par le bit 3 de l'entrée d'injection du processeur (`picosoc_inject_cpu <processeur> 0x8`) : elle inverse un bit du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé). L'impulsion ne dure qu'un cycle : mémorisez la demande jusqu'à cette écriture.
+2. **Injection d'erreur** : implémentez l'injection par les bits 2 et 3 de l'entrée d'injection du processeur : chacun inverse un bit différent du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé).
+   - `picosoc_inject_cpu <processeur> 0x8` (bit 3) injecte une **erreur simple** ; `picosoc_inject_cpu <processeur> 0xC` (bits 2 et 3, dans le même cycle) une **erreur double** dans le même mot.
+   - Une impulsion ne dure qu'un cycle : mémorisez les demandes jusqu'à cette écriture.
    - Sans scrubbing, l'erreur reste dans la RAM jusqu'à la prochaine écriture du registre, et elle est corrigée à chaque lecture. Que se passe-t-il si une deuxième erreur touche le même mot entre-temps ?
 
 3. **Scrubbing** : une erreur corrigée à la lecture reste dans la RAM. Le *scrubber* parcourt le banc de registres (`x1` à `x31`), relit chaque mot et réécrit le mot corrigé quand `decode` a corrigé une erreur.
@@ -645,24 +648,27 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
    Injection dans le banc de registres pendant l'application de référence :
 
    ```bash
-   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile   # inject_i(3) de la copie 0 (picosoc_inject_cpu 0 0x8)
+   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single   # erreur simple : inject_i(3) de la copie 0 (picosoc_inject_cpu 0 0x8)
+   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_double   # erreur double : inject_i(3) et inject_i(2) (picosoc_inject_cpu 0 0xC)
    ```
 
-   La cible doit passer (erreur simple corrigée, sans reset) ; observez dans les chronogrammes le mot faux écrit dans la RAM, puis sa réparation par le *scrubber*.
+   - `_single` doit passer (erreur simple corrigée, sans reset) : observez dans les chronogrammes le mot faux écrit dans la RAM, puis sa réparation par le *scrubber*.
+   - `_double` doit échouer : l'erreur double est détectée et non corrigée, le superviseur fait un reset du SoC USER. Qui la détecte en premier : une lecture du programme ou le *scrubber* ?
 
-   Au démarrage, le contenu de la RAM n'est pas initialisé (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution.
+   Au démarrage, le contenu de la RAM n'est pas initialisé (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution. Le reset du superviseur ne vide pas non plus la RAM : votre solution traite-t-elle aussi le mot avec une erreur double ?
 
 5. **Synthèse et évaluation** (ECC seul, puis ECC et scrubbing) : ressources (LUT, DFF, RAM) et fréquence maximale, comme au labo03 (`make emu_ng_medium_soc1_wardrv_fsm_fault`).
 
-6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur. Le HWLA n'observe que les bus du processeur et `diff`, pas le banc de registres : la réparation par le *scrubber* s'observe en simulation (`sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile`).
+6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur ; après `picosoc_inject_cpu 0 0xC`, le superviseur fait un reset du SoC USER (LD9 à LD11) et les lignes `Loop` repartent de 0. Le HWLA n'observe que les bus du processeur et `diff`, pas le banc de registres : la réparation par le *scrubber* s'observe en simulation (`sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single`).
 
 ### Questions
 
 1. Taille du mot codé et surcoût mémoire du banc de registres ECC.
 2. Lorsqu'une erreur intervient dans une case du banc de registres, quel est le nombre de cycles d'horloge **minimum** et **maximum** avant sa correction effective par le *scrubber* ?
 3. Pourquoi le *scrubbing* est-il nécessaire alors que chaque lecture corrige déjà l'erreur ?
-4. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
-5. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
+4. Erreur double (`0xC`) : qui la détecte, que fait le superviseur, et que devient le mot faux après le reset du SoC USER ?
+5. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
+6. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
 
