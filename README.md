@@ -581,6 +581,14 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
    make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
    ```
 
+   Injection dans le processeur pendant l'application de référence :
+
+   ```bash
+   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc   # inject_i(0) de la copie 0, par le TAP d'injection
+   ```
+
+   Après 2 lignes `Loop`, le banc de test passe les broches de TP2 en JTAG, écrit le registre INJECT (`picosoc_inject_cpu 0 0x1`), puis revient à l'UART et vérifie que les lignes `Loop` continuent sans reset du superviseur. Avec la parité, la cible doit échouer (reset du superviseur, visible dans les chronogrammes) ; avec le TMR, elle doit passer.
+
 6. **Synthèse et évaluation** (avec la parité, puis avec le TMR) : générez le bitstream (`make emu_ng_medium_soc1_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF) et la fréquence maximale, comme au labo03.
 
 7. **Validation sur la carte** (bitstream avec le debug) :
@@ -634,11 +642,19 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
    make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
    ```
 
+   Injection dans le banc de registres pendant l'application de référence :
+
+   ```bash
+   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile   # inject_i(3) de la copie 0 (picosoc_inject_cpu 0 0x8)
+   ```
+
+   La cible doit passer (erreur simple corrigée, sans reset) ; observez dans les chronogrammes le mot faux écrit dans la RAM, puis sa réparation par le *scrubber*.
+
    Au démarrage, le contenu de la RAM n'est pas initialisé (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution.
 
 5. **Synthèse et évaluation** (ECC seul, puis ECC et scrubbing) : ressources (LUT, DFF, RAM) et fréquence maximale, comme au labo03 (`make emu_ng_medium_soc1_wardrv_fsm_fault`).
 
-6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur. Le HWLA n'observe que les bus du processeur et `diff`, pas le banc de registres : la réparation par le *scrubber* s'observe en simulation.
+6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur. Le HWLA n'observe que les bus du processeur et `diff`, pas le banc de registres : la réparation par le *scrubber* s'observe en simulation (`sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile`).
 
 ### Questions
 
