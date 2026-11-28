@@ -11,7 +11,7 @@
 - [labo01 : Prise en main de l'outil Impulse](#labo01--prise-en-main-de-loutil-impulse)
 - [labo02 : Safety Package](#labo02--safety-package)
 - [labo03 : Étude du SoC (USER + Superviseur) et gestion des erreurs](#labo03--étude-du-soc-user--superviseur-et-gestion-des-erreurs)
-- [labo04 : CPU – Registres TMR](#labo04--cpu--registres-tmr)
+- [labo04 : CPU – Registres protégés (parité, TMR)](#labo04--cpu--registres-protégés-parité-tmr)
 - [labo05 : CPU – Banc de registres ECC et Scrubbing](#labo05--cpu--banc-de-registres-ecc-et-scrubbing)
 - [labo06 : SoC USER – Lock-Step](#labo06--soc-user--lock-step)
 - [labo07 : SoC USER – TMR](#labo07--soc-user--tmr)
@@ -35,7 +35,7 @@ Les TPs comptent 7 labos, répartis sur 4 séances de 4 h :
 | Prise en main de l'environnement logiciel et matériel | *labo01* | un circuit simple, sous Impulse |
 | Techniques de sûreté dans une bibliothèque dédiée | *labo02* | votre bibliothèque `safety_pkg` (parité, TMR, ECC) |
 | Étude du SoC et du superviseur | *labo03* | rien : analyse du SoC et résultats de référence |
-| Sûreté au cœur du processeur | *labo04*, *labo05* | les sources du CPU WardRV : registres TMR, puis banc de registres ECC avec *scrubbing* |
+| Sûreté au cœur du processeur | *labo04*, *labo05* | les sources du CPU WardRV : registres protégés par parité puis TMR, puis banc de registres ECC avec *scrubbing* |
 | Sûreté au niveau du SoC | *labo06*, *labo07* | le module `cpu_safety` du SoC : duplication (Lock-Step), puis triplication (TMR) du CPU |
 
 > [!IMPORTANT]
@@ -77,7 +77,7 @@ Ce rapport possède les sections suivantes :
     3. Que se passe-t-il si un SEE intervient dans le processeur du SoC superviseur ?
     4. Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC superviseur ?
   - Résultats de référence (ressources LUT/DFF et $F_{\max}$).
-- **CPU durci : Registres TMR & ECC/Scrubbing** (labo04 & labo05)
+- **CPU durci : Registres parité / TMR & ECC/Scrubbing** (labo04 & labo05)
   - Modifications apportées aux sources HDL du CPU.
   - Réponse à la question : nombre de cycles minimum et maximum avant la correction d'une erreur par le *scrubber*.
   - Résultats de synthèse (ressources LUT/DFF, impact sur $F_{\max}$).
@@ -516,9 +516,9 @@ Ces chiffres sont la référence des labos 04 à 07.
 
 ---
 
-## labo04 : CPU – Registres TMR
+## labo04 : CPU – Registres protégés (parité, TMR)
 
-Dans ce laboratoire, vous modifiez **directement le code VHDL du processeur WardRV** : chacun de ses registres internes est triplé, avec un vote majoritaire, grâce au registre protégé `safety_dff` de votre Safety Package (labo02). Les désaccords entre copies sont signalés au superviseur.
+Dans ce laboratoire, vous modifiez **directement le code VHDL du processeur WardRV** : ses registres internes sont protégés grâce au registre protégé `safety_dff` de votre Safety Package (labo02), d'abord par une parité (détection), puis par un TMR (triplication et vote majoritaire, correction). Les erreurs non corrigées sont signalées au superviseur.
 
 Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug et les registres de contrôle et d'état (CSR) ne sont pas modifiés.
 
@@ -547,32 +547,38 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
    - Dans `WardRV_fsm`, une impulsion sur le bit 0 inverse le bit 2 du compteur de programme (`pc_r`).
    - Sur la carte (bitstream avec le debug, `emu_ng_medium_soc1_wardrv_fsm_fault_debug`, voir le README du SoC pour OpenOCD) : `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
 
-2. **Registres TMR** : remplacez chaque registre du cœur relevé au labo03 (hors banc de registres, debug et CSR) par une instance de `safety_dff` avec `SAFETY_ALGO => USE_TMR`.
-   - `safety_dff` écrit `data_i` quand `we_i = '1'` : pour chaque registre, écrivez sa valeur suivante et sa condition d'écriture.
-   - Un registre d'un type énuméré (par exemple l'état de la machine à états) doit être converti en vecteur pour être stocké.
-   - L'impulsion `k` de l'étape 1 inverse maintenant un bit de **la copie `k`** du compteur de programme : ajoutez pour cela une entrée d'injection de 3 bits (une par copie) à votre `safety_dff` (labo02).
+2. **Registres protégés par parité** : remplacez chaque registre du cœur relevé au labo03 (hors banc de registres, debug et CSR) par une instance de `safety_dff` avec `SAFETY_ALGO => USE_PARITY_EVEN`.
+   - `safety_dff` écrit `data_i` quand `we_i = '1'` : pour chaque registre, branchez sa valeur suivante (`<registre>_next`) et sa condition d'écriture (`<registre>_we`, ou `'1'` pour un registre écrit à chaque cycle).
+   - Un registre d'un type énuméré (l'état de la machine à états) doit être converti en vecteur pour être stocké.
+   - `safety_dff` démarre au reset avec la valeur 0 codée : vérifiez que c'est bien la valeur de reset de chaque registre (adresse de reset du SoC, premier état de la machine à états).
+   - Ajoutez à votre `safety_dff` (labo02) une entrée d'injection `inject_i` de 3 bits, à `"000"` par défaut, qui inverse un bit du mot codé mémorisé : avec la parité, le bit 0 inverse un bit de la donnée. L'injection de l'étape 1 passe maintenant par l'instance du compteur de programme (bit 2).
 
-3. **Signal d'erreur** : regroupez les `error_detected_o` de tous les registres TMR en un signal d'erreur du processeur, et faites-le remonter jusqu'au superviseur :
-   - un nouveau port de sortie du cœur (`WardRV_fsm`), puis de `sbi_WardRV_fsm` ;
-   - dans le SoC (`asylum-soc-picosoc`), à travers `cpu_wrapper` et `cpu_safety` : avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` porte ce signal d'erreur.
+3. **Signaux d'erreur** : le processeur fait sortir deux signaux, `error_detected` et `error_corrected`, le OU des sorties de même nom de tous ses registres protégés :
+   - deux nouveaux ports de sortie du cœur (`WardRV_fsm`), puis de `sbi_WardRV_fsm`, puis de `cpu_wrapper` ;
+   - dans `cpu_safety` du SoC, avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` vaut `error_detected and not error_corrected` : seule une erreur **non corrigée** est signalée au superviseur, qui fait alors un reset du SoC USER.
 
-4. **Simulation** : le comportement du processeur ne doit pas changer.
+4. **Registres TMR** : passez les registres protégés en `SAFETY_ALGO => USE_TMR`.
+   - L'impulsion `k` de l'étape 1 inverse maintenant le bit 2 de **la copie `k`** du compteur de programme : complétez `inject_i` de `safety_dff` pour le TMR (bit `k` vers la copie `k`).
+
+5. **Simulation** (avec la parité, puis avec le TMR) : le comportement du processeur ne doit pas changer.
 
    ```bash
    make sim_soc1_wardrv_fsm_fault_c_user_loop_sequence   # l'application de référence
    make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
    ```
 
-5. **Synthèse et évaluation** : générez le bitstream (`make emu_ng_medium_soc1_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF) et la fréquence maximale, comme au labo03.
+6. **Synthèse et évaluation** (avec la parité, puis avec le TMR) : générez le bitstream (`make emu_ng_medium_soc1_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF) et la fréquence maximale, comme au labo03.
 
-6. **Validation sur la carte** : l'application de référence doit afficher la même suite de lignes `Loop` qu'au labo03, y compris après `picosoc_inject_cpu 0 0x1` (une copie fausse) ; le superviseur est prévenu du désaccord (LD9 à LD11). Et avec `picosoc_inject_cpu 0 0x3` (deux copies fausses en même temps) ?
+7. **Validation sur la carte** (bitstream avec le debug) :
+   - parité : après `picosoc_inject_cpu 0 0x1`, le superviseur fait un reset du SoC USER (LD9 à LD11) et les lignes `Loop` repartent de 0 ;
+   - TMR : l'application de référence affiche la même suite de lignes `Loop` qu'au labo03, y compris après `picosoc_inject_cpu 0 0x1` (une copie fausse), sans reset du superviseur. Et avec `picosoc_inject_cpu 0 0x3` (deux copies fausses en même temps) ?
 
 ### Questions
 
-1. Effet de l'injection sur le compteur de programme, sans puis avec le TMR, avec une puis deux copies fausses.
-2. Liste des registres triplés, avec leur taille : combien de bascules le TMR ajoute-t-il ?
-3. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
-4. Que fait le superviseur quand un registre TMR signale un désaccord ? Est-ce l'action la plus adaptée, alors que le vote a déjà corrigé l'erreur ?
+1. Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
+2. Liste des registres protégés, avec leur taille : combien de bascules la parité et le TMR ajoutent-ils ?
+3. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ de la parité et du TMR, par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
+4. Avec deux copies fausses du même bit, que valent `error_detected` et `error_corrected` ? Le superviseur est-il prévenu ? Que devient le programme ?
 5. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
