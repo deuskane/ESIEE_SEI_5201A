@@ -542,8 +542,8 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
 
 ### Travail demandé
 
-1. **Injection d'erreur dans le processeur** : le TAP d'injection du SoC fournit à chaque processeur 3 impulsions d'injection (registre INJECT, commande OpenOCD `picosoc_inject_cpu <processeur> <masque>`), qui arrivent sur l'entrée `inject_i` (3 bits) de `cpu_wrapper`, encore inutilisée.
-   - Ajoutez une entrée d'injection de 3 bits à `sbi_WardRV_fsm` et à `WardRV_fsm`, et reliez-la à `inject_i` dans `cpu_wrapper`.
+1. **Injection d'erreur dans le processeur** : le TAP d'injection du SoC fournit à chaque processeur 4 impulsions d'injection (registre INJECT, commande OpenOCD `picosoc_inject_cpu <processeur> <masque>`), qui arrivent sur l'entrée `inject_i` (4 bits) de `cpu_wrapper`, encore inutilisée. Ce labo utilise les bits 0 à 2, le bit 3 sert au labo05.
+   - Ajoutez une entrée d'injection de 4 bits à `sbi_WardRV_fsm` et à `WardRV_fsm`, et reliez-la à `inject_i` dans `cpu_wrapper`.
    - Dans `WardRV_fsm`, une impulsion sur le bit 0 inverse le bit 2 du compteur de programme (`pc_r`).
    - Sur la carte (bitstream avec le debug, `emu_ng_medium_soc1_wardrv_fsm_fault_debug`, voir le README du SoC pour OpenOCD) : `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
 
@@ -585,26 +585,53 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
 
 ## labo05 : CPU – Banc de registres ECC et Scrubbing
 
-Dans ce laboratoire, vous allez modifier **directement le banc de registres du CPU** pour y intégrer un mécanisme de correction ECC et un balayage actif (*scrubbing*).
+Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV** (`x1` à `x31`) par le code ECC (SEC-DED) de votre Safety Package (labo02), puis vous ajoutez un balayage actif (*scrubbing*) qui répare les erreurs avant qu'elles ne s'accumulent.
 
-1. Placez-vous dans le dossier `labo05` et importez les sources :
+### Mise en place
+
+1. Placez-vous dans le dossier `labo05` et exécutez le script d'initialisation : il copie le SoC et le processeur du labo04, avec leurs bibliothèques **fusesoc**.
 
    ```bash
    cd labo05
-   ./import.sh
+   ./init.sh
    ```
 
-2. **Modification du CPU** :
-   - Modifier le CPU pour ajouter un *scrubber* sur le banc de registres.
-   - Interconnecter les signaux d'erreurs du banc de registres.
+2. Le banc de registres est dans `asylum-processor-WardRV/hdl/fsm/WardRV_fsm_regfile.vhd` : une RAM `ram_2r1w` de 32 mots de 32 bits, avec deux ports de lecture asynchrones (`rs1`, `rs2`) et un port d'écriture (`rd`). `x0` n'est jamais lu (il vaut toujours 0).
 
-3. **Question** :
-   - Lorsqu'une erreur intervient dans une case du banc de registres, quel est le nombre de cycles d'horloge **minimum** et **maximum** avant sa correction effective par le *scrubber* ?
+### Travail demandé
 
-4. **Simulation, Synthèse et Validation** :
-   - Valider le fonctionnement et la correction en simulation.
-   - Effectuer la synthèse sous Impulse pour évaluer le coût en performances et ressources.
-   - Valider sur cible matérielle.
+1. **Banc de registres ECC** :
+   - la RAM stocke des mots codés de `encoded_size(32, USE_ECC)` bits ;
+   - le mot écrit est codé par `encode`, chacun des deux mots lus est décodé par `decode` ;
+   - les `error_detected` et `error_corrected` des deux décodeurs (seulement pour un port qui lit) s'ajoutent aux signaux d'erreur du processeur (labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER.
+
+2. **Injection d'erreur** : le bit 3 de l'entrée d'injection du processeur (`picosoc_inject_cpu <processeur> 0x8`) inverse un bit du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé).
+   - Sans scrubbing, l'erreur reste dans la RAM jusqu'à la prochaine écriture du registre, et elle est corrigée à chaque lecture. Que se passe-t-il si une deuxième erreur touche le même mot entre-temps ?
+
+3. **Scrubbing** : une erreur corrigée à la lecture reste dans la RAM. Le *scrubber* parcourt le banc de registres (`x1` à `x31`), relit chaque mot et réécrit le mot corrigé quand `decode` a corrigé une erreur.
+   - Relevez dans la machine à états de `WardRV_fsm` les états où le processeur ne lit pas et n'écrit pas dans le banc de registres.
+   - Utilisez **deux de ces états consécutifs** : dans le premier, le *scrubber* lit et décode le registre pointé (un port de lecture, à l'adresse du *scrubber*), et mémorise le mot corrigé ; dans le second, il le réécrit si une erreur a été corrigée (port d'écriture), puis il passe au registre suivant.
+
+4. **Simulation** : le comportement du processeur ne doit pas changer.
+
+   ```bash
+   make sim_soc1_wardrv_fsm_fault_c_user_loop_sequence   # l'application de référence
+   make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
+   ```
+
+   Au démarrage, le contenu de la RAM n'est pas initialisé (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution.
+
+5. **Synthèse et évaluation** (ECC seul, puis ECC et scrubbing) : ressources (LUT, DFF, RAM) et fréquence maximale, comme au labo03 (`make emu_ng_medium_soc1_wardrv_fsm_fault`).
+
+6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur. Observez la réparation par le *scrubber* avec le HWLA ou en simulation.
+
+### Questions
+
+1. Taille du mot codé et surcoût mémoire du banc de registres ECC.
+2. Lorsqu'une erreur intervient dans une case du banc de registres, quel est le nombre de cycles d'horloge **minimum** et **maximum** avant sa correction effective par le *scrubber* ?
+3. Pourquoi le *scrubbing* est-il nécessaire alors que chaque lecture corrige déjà l'erreur ?
+4. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
+5. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
 
