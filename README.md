@@ -62,33 +62,42 @@ Ce rapport possède les sections suivantes :
   - Explication des enjeux d’un circuit numérique pour une application spatiale (effets des radiations, SEE, SEU, SEL).
 - **Outils et environnement** (labo01)
   - Prise en main des outils (Impulse, flot NanoXplore), complexité et problèmes rencontrés.
-  - Réponses aux questions du labo01.
+  - Réponses aux questions du labo01 (ressources du circuit, bancs 1.8V / 3.3V).
 - **Safety Package** (labo02)
   - Présentation de la bibliothèque de protection de données.
   - Avantages et inconvénients de la parité paire par rapport à la parité impaire.
-  - Tableau comparatif des 4 approches (None, Parité, TMR, ECC 32b) : nombre d'erreurs détectées et corrigées « à coup sûr ».
-  - Synthèse et comparaison des ressources sous Impulse.
+  - Tableau comparatif des 4 approches (None, Parité, TMR, ECC 32b) : bits de redondance, nombre d'erreurs détectées et corrigées « à coup sûr ».
+  - Ressources (LUT, DFF) et $F_{\max}$ des 5 cibles de synthèse.
 - **Étude du SoC & Superviseur** (labo03)
-  - Inventaire des éléments mémorisants du CPU et des signaux d'erreurs.
-  - Explication du rôle du superviseur et des actions entreprises.
+  - Inventaire des éléments mémorisants du CPU (hors debug et CSR) : taille, effet d'une inversion de bit.
+  - Rôle du superviseur, actions entreprises, ce qu'il détecte en configuration `soc1`.
   - Réponses obligatoires aux 4 questions d'analyse d'impact d'un SEE :
     1. Que se passe-t-il si un SEE intervient dans l'un des processeurs applicatifs ?
     2. Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC applicatif ?
     3. Que se passe-t-il si un SEE intervient dans le processeur du SoC superviseur ?
     4. Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC superviseur ?
+  - Observations de l'injection de faute sur la carte.
   - Résultats de référence (ressources LUT/DFF et $F_{\max}$).
-- **CPU durci : Registres parité / TMR & ECC/Scrubbing** (labo04 & labo05)
-  - Modifications apportées aux sources HDL du CPU.
-  - Réponse à la question : nombre de cycles minimum et maximum avant la correction d'une erreur par le *scrubber*.
-  - Résultats de synthèse (ressources LUT/DFF, impact sur $F_{\max}$).
+- **CPU durci : registres parité / TMR** (labo04)
+  - Modifications apportées aux sources HDL du CPU (injection, registres protégés, signaux d'erreur).
+  - Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
+  - Registres protégés et bascules ajoutées ; calcul de `error_uncorrected` registre par registre.
+  - Résultats de synthèse de la parité et du TMR (LUT, DFF, $F_{\max}$), éléments restant sans protection.
+- **CPU durci : banc de registres ECC et scrubbing** (labo05)
+  - Modifications apportées au banc de registres (ECC, injection, *scrubber*).
+  - Nombre de cycles minimum et maximum avant la correction d'une erreur par le *scrubber* ; utilité du *scrubbing*.
+  - Résultats de synthèse de l'ECC et du *scrubber* (LUT, DFF, RAM, $F_{\max}$), éléments restant sans protection.
 - **SoC USER Lock-Step** (labo06)
   - Modifications apportées au module `cpu_safety`.
-  - Réponses aux questions sur `LOCK_STEP_DEPTH` (rôle, valeur optimale entre 0, 2 et 10).
+  - Rôle de `LOCK_STEP_DEPTH` et valeur choisie entre 0, 2 et 10.
+  - Délai entre l'injection et la détection (simulation, HWLA) ; fautes non détectées ; action du superviseur.
   - Résultats de synthèse et performances.
 - **SoC USER TMR** (labo07)
   - Implémentation du TMR au niveau système.
+  - Comportement du superviseur à la première et à la seconde erreur ; devenir de la copie fautive ; protection du voteur.
   - Résultats de synthèse et performances.
 - **Conclusion**
+  - Tableau comparatif des configurations des labos 03 à 07 (question 5 du labo07) : LUT, DFF, RAM, $F_{\max}$, erreurs détectées, erreurs corrigées, disponibilité de l'application.
   - Comparaison globale entre une approche non tolérante aux radiations et les différentes architectures résistantes (facilité de mise en œuvre, surcoût en surface, impact sur la fréquence d’horloge).
 
 ---
@@ -556,9 +565,11 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
    - `safety_dff` démarre au reset avec la valeur 0 codée : vérifiez que c'est bien la valeur de reset de chaque registre (adresse de reset du SoC, premier état de la machine à états).
    - Ajoutez à votre `safety_dff` (labo02) une entrée d'injection `inject_i` de 3 bits, à `"000"` par défaut, qui inverse un bit du mot codé mémorisé : avec la parité, le bit 0 inverse un bit de la donnée. L'injection de l'étape 1 passe maintenant par l'instance du compteur de programme (bit 2).
 
-3. **Signaux d'erreur** : le processeur fait sortir deux signaux, `error_detected` et `error_corrected`, le OU des sorties de même nom de tous ses registres protégés :
+3. **Signaux d'erreur** : le processeur fait sortir deux signaux, calculés à partir des `error_detected_o` et `error_corrected_o` de ses registres protégés :
+   - `error_corrected` : le OU des `error_corrected_o` (erreurs corrigées) ;
+   - `error_uncorrected` : le OU, **registre par registre**, de `error_detected_o and not error_corrected_o` (erreurs détectées et non corrigées) ;
    - deux nouveaux ports de sortie du cœur (`WardRV_fsm`), puis de `sbi_WardRV_fsm`, puis de `cpu_wrapper` ;
-   - dans `cpu_safety` du SoC, avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` vaut `error_detected and not error_corrected` : seule une erreur **non corrigée** est signalée au superviseur, qui fait alors un reset du SoC USER.
+   - dans `cpu_safety` du SoC, avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` vaut `error_uncorrected` : seule une erreur **non corrigée** est signalée au superviseur, qui fait alors un reset du SoC USER.
 
 4. **Registres TMR** : passez les registres protégés en `SAFETY_ALGO => USE_TMR`.
    - L'impulsion `k` de l'étape 1 inverse maintenant le bit 2 de **la copie `k`** du compteur de programme : complétez `inject_i` de `safety_dff` pour le TMR (bit `k` vers la copie `k`).
@@ -581,8 +592,9 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
 1. Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
 2. Liste des registres protégés, avec leur taille : combien de bascules la parité et le TMR ajoutent-ils ?
 3. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ de la parité et du TMR, par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
-4. Avec deux copies fausses du même bit, que valent `error_detected` et `error_corrected` ? Le superviseur est-il prévenu ? Que devient le programme ?
-5. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
+4. Avec deux copies fausses du même bit, que valent `error_detected_o` et `error_corrected_o` du registre ? Le superviseur est-il prévenu ? Que devient le programme ?
+5. Pourquoi calculer `error_uncorrected` registre par registre, plutôt que `(OU des error_detected_o) and not (OU des error_corrected_o)` ? Donnez un cas où les deux diffèrent.
+6. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
 
@@ -606,7 +618,7 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
 1. **Banc de registres ECC** :
    - la RAM stocke des mots codés de `encoded_size(32, USE_ECC)` bits ;
    - le mot écrit est codé par `encode`, chacun des deux mots lus est décodé par `decode` ;
-   - les `error_detected` et `error_corrected` des deux décodeurs (seulement pour un port qui lit) s'ajoutent aux signaux d'erreur du processeur (labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER.
+   - les deux décodeurs (seulement pour un port qui lit) s'ajoutent aux signaux d'erreur du processeur (`error_corrected`, `error_uncorrected`, labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER.
 
 2. **Injection d'erreur** : implémentez l'injection par le bit 3 de l'entrée d'injection du processeur (`picosoc_inject_cpu <processeur> 0x8`) : elle inverse un bit du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé). L'impulsion ne dure qu'un cycle : mémorisez la demande jusqu'à cette écriture.
    - Sans scrubbing, l'erreur reste dans la RAM jusqu'à la prochaine écriture du registre, et elle est corrigée à chaque lecture. Que se passe-t-il si une deuxième erreur touche le même mot entre-temps ?
@@ -669,7 +681,7 @@ Dans ce laboratoire, la protection est portée au niveau système : le processeu
    - deux copies du processeur (`cpu_wrapper`) ; la copie 0 pilote les sorties de `cpu_safety` ;
    - la copie 1 s'exécute `LOCK_STEP_DEPTH` cycles après la copie 0 : ses entrées sont celles de la copie 0 retardées par `LOCK_STEP_DEPTH` registres ;
    - les sorties de la copie 0, retardées elles aussi, sont comparées aux sorties de la copie 1 : une différence met à `1` le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` jusqu'au reset ;
-   - les erreurs non corrigées de chaque copie (`error_detected and not error_corrected`, labo04) s'ajoutent à ce bit ;
+   - les erreurs non corrigées de chaque copie (`error_uncorrected`, labo04) s'ajoutent à ce bit ;
    - injection : `inject_error_i(i)` inverse un bit de l'instruction de la copie `i` (comme dans `gen_none`), et les 4 bits de la copie `i` de `inject_cpu_i` vont à l'entrée `inject_i` de son `cpu_wrapper`.
 
 2. **Simulation** :
@@ -729,7 +741,7 @@ Dans ce dernier laboratoire, le processeur du SoC USER est **triplé** : les tro
    - trois copies du processeur (`cpu_wrapper`), avec les mêmes entrées au même cycle ;
    - chaque sortie de `cpu_safety` est le vote majoritaire, bit à bit, des sorties des trois copies (vous pouvez utiliser le TMR de votre Safety Package) ;
    - `diff_o` : la copie `i` est comparée à la copie `i+1 mod 3`, et chaque différence met à `1` son bit (`PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1`, `_CPU1_VS_CPU2`, `_CPU2_VS_CPU0`) jusqu'au reset ;
-   - les erreurs non corrigées de la copie `i` (labo04) s'ajoutent aux deux bits de `diff_o` qui concernent cette copie ;
+   - les erreurs non corrigées de la copie `i` (`error_uncorrected`, labo04) s'ajoutent aux deux bits de `diff_o` qui concernent cette copie ;
    - injection : comme au labo06, pour les trois copies.
 
 2. **Simulation** :
