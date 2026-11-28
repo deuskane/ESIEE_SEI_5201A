@@ -406,7 +406,7 @@ Le corps du package (`hdl/safety_pkg_body.vhd`) implémente déjà le schéma *N
 
 Dans ce laboratoire, vous étudiez le SoC **sans aucune protection** (configuration `soc1`) : un processeur WardRV dans le SoC USER, et un SoC superviseur qui le surveille. Vous observez ce qui se passe quand une faute est injectée, et vous mesurez les **résultats de référence** (ressources et fréquence) auxquels seront comparés les labos suivants.
 
-À partir de ce laboratoire, nous ne modifions plus le Safety Package : les modifications s'effectuent **directement dans les sources du processeur et du SoC**.
+À partir de ce laboratoire, les modifications s'effectuent **directement dans les sources du processeur et du SoC** ; le Safety Package du labo02 est réutilisé tel quel (seul `safety_dff` recevra une entrée d'injection au labo04).
 
 ![picosoc-overview.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-overview.png)
 
@@ -485,7 +485,7 @@ Les chronogrammes (`dut.fst`) sont dans le dossier de build de chaque cible et s
    |---|---|
    | S1 à S4 | interrupteurs du SoC USER, recopiés sur LD1 à LD4 |
    | S11 | reset |
-   | S8, S9, S10 | injection d'une faute dans la copie 0, 1 ou 2 du processeur |
+   | S8, S9, S10 | injection d'une faute dans la copie 0, 1 ou 2 du processeur (en `soc1`, une seule copie : S8) |
    | LD9 à LD11 | compteur du superviseur : nombre de resets du SoC USER |
 
 5. **Injection de faute** : appuyez brièvement sur **S8**.
@@ -547,6 +547,9 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
    - Dans `WardRV_fsm`, une impulsion sur le bit 0 inverse le bit 2 du compteur de programme (`pc_r`).
    - Sur la carte (bitstream avec le debug, `emu_ng_medium_soc1_wardrv_fsm_fault_debug`, voir le README du SoC pour OpenOCD) : `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
 
+   > [!IMPORTANT]
+   > Le JTAG et le terminal utilisent les mêmes broches de TP2 et le même câble : on ne peut pas lire les lignes `Loop` pendant qu'OpenOCD tourne. Pour injecter : S5 S6 à `10`, `tools/openocd/openocd.sh ft232r`, puis dans `telnet localhost 4444` la commande `picosoc_inject_cpu ...` ; quittez OpenOCD (`shutdown`), repassez S5 S6 à `00` et relancez `tools/uart/uart.sh /dev/ttyUSB0 9600`. Le SoC continue de tourner pendant ce temps (les LEDs LD9 à LD11 du superviseur restent visibles).
+
 2. **Registres protégés par parité** : remplacez chaque registre du cœur relevé au labo03 (hors banc de registres, debug et CSR) par une instance de `safety_dff` avec `SAFETY_ALGO => USE_PARITY_EVEN`.
    - `safety_dff` écrit `data_i` quand `we_i = '1'` : pour chaque registre, branchez sa valeur suivante (`<registre>_next`) et sa condition d'écriture (`<registre>_we`, ou `'1'` pour un registre écrit à chaque cycle).
    - Un registre d'un type énuméré (l'état de la machine à états) doit être converti en vecteur pour être stocké.
@@ -605,7 +608,7 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
    - le mot écrit est codé par `encode`, chacun des deux mots lus est décodé par `decode` ;
    - les `error_detected` et `error_corrected` des deux décodeurs (seulement pour un port qui lit) s'ajoutent aux signaux d'erreur du processeur (labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER.
 
-2. **Injection d'erreur** : le bit 3 de l'entrée d'injection du processeur (`picosoc_inject_cpu <processeur> 0x8`) inverse un bit du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé).
+2. **Injection d'erreur** : implémentez l'injection par le bit 3 de l'entrée d'injection du processeur (`picosoc_inject_cpu <processeur> 0x8`) : elle inverse un bit du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé). L'impulsion ne dure qu'un cycle : mémorisez la demande jusqu'à cette écriture.
    - Sans scrubbing, l'erreur reste dans la RAM jusqu'à la prochaine écriture du registre, et elle est corrigée à chaque lecture. Que se passe-t-il si une deuxième erreur touche le même mot entre-temps ?
 
 3. **Scrubbing** : une erreur corrigée à la lecture reste dans la RAM. Le *scrubber* parcourt le banc de registres (`x1` à `x31`), relit chaque mot et réécrit le mot corrigé quand `decode` a corrigé une erreur.
@@ -623,7 +626,7 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
 
 5. **Synthèse et évaluation** (ECC seul, puis ECC et scrubbing) : ressources (LUT, DFF, RAM) et fréquence maximale, comme au labo03 (`make emu_ng_medium_soc1_wardrv_fsm_fault`).
 
-6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur. Observez la réparation par le *scrubber* avec le HWLA ou en simulation.
+6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur. Le HWLA n'observe que les bus du processeur et `diff`, pas le banc de registres : la réparation par le *scrubber* s'observe en simulation.
 
 ### Questions
 
