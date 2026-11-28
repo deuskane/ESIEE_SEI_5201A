@@ -695,29 +695,61 @@ Dans ce laboratoire, la protection est portée au niveau système : le processeu
 
 ## labo07 : SoC USER – TMR
 
-Dans ce dernier laboratoire, vous allez appliquer la Redondance Triplée (TMR) à l'échelle du SoC applicatif en modifiant **directement le module `cpu_safety`**.
+Dans ce dernier laboratoire, le processeur du SoC USER est **triplé** : les trois copies reçoivent les mêmes entrées au même cycle, et chaque sortie de `cpu_safety` est le vote majoritaire des trois copies. Vous écrivez ce mode dans le module `cpu_safety` du SoC (configuration `soc3`).
 
-1. Placez-vous dans le dossier `labo07` et importez les sources :
+![picosoc-cpu_safety-TMR.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-cpu_safety-TMR.png)
+
+### Mise en place
+
+1. Placez-vous dans le dossier `labo07` et exécutez le script d'initialisation : il copie le SoC (avec votre lock-step) et le processeur du labo06.
 
    ```bash
    cd labo07
-   ./import.sh
+   ./init.sh
    ```
 
-2. **Modification de `cpu_safety`** :
-   - Modifier `cpu_safety` pour ajouter le TMR au niveau applicatif.
+2. Dans `asylum-soc-picosoc/hdl/cpu_safety.vhd`, le mode `SAFETY = "tmr"` (bloc `gen_tmr`) est vide : il s'arrête sur une assertion `not implemented`. Le commentaire au-dessus du bloc donne la spécification.
 
-   ![picosoc-cpu_safety-TMR.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/assets/picosoc-cpu_safety-TMR.png)
+3. Le superviseur de la configuration `soc3` est compilé avec `-DSAFETY_TMR` (`esw/system/supervisor.c`) : il masque une première erreur, et fait un reset du SoC USER à la suivante.
 
-3. **Simulation** :
-   - Vérifier en simulation que le système continue de fonctionner malgré l'injection de fautes sur l'un des processeurs.
+4. Les cibles de la configuration `soc3` commencent par `_` (elles échouent tant que le TMR n'est pas écrit) :
 
-4. **Synthèse et Évaluation** :
-   - Effectuer la synthèse sous Impulse pour mesurer l'occupation globale du FPGA.
-   - Comparer le coût en performances / ressources par rapport aux approches des labos précédents.
+   | Cible | Rôle |
+   |---|---|
+   | `_sim_soc3_wardrv_fsm_fault_c_user_loop` | simulation : application de référence, puis injections de fautes |
+   | `_emu_ng_medium_soc3_wardrv_fsm_fault` | bitstream de la carte |
+   | `_emu_ng_medium_soc3_wardrv_fsm_fault_debug` | bitstream de la carte avec le debug (OpenOCD, HWLA, injection par JTAG) |
 
-5. **Validation** :
-   - Valider le fonctionnement sur le FPGA NanoXplore.
+### Travail demandé
+
+1. **TMR dans `cpu_safety`** :
+   - trois copies du processeur (`cpu_wrapper`), avec les mêmes entrées au même cycle ;
+   - chaque sortie de `cpu_safety` est le vote majoritaire, bit à bit, des sorties des trois copies (vous pouvez utiliser le TMR de votre Safety Package) ;
+   - `diff_o` : la copie `i` est comparée à la copie `i+1 mod 3`, et chaque différence met à `1` son bit (`PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1`, `_CPU1_VS_CPU2`, `_CPU2_VS_CPU0`) jusqu'au reset ;
+   - les erreurs non corrigées de la copie `i` (labo04) s'ajoutent aux deux bits de `diff_o` qui concernent cette copie ;
+   - injection : comme au labo06, pour les trois copies.
+
+2. **Simulation** :
+
+   ```bash
+   make _sim_soc3_wardrv_fsm_fault_c_user_loop
+   ```
+
+   Le scénario `fault_tmr` injecte une faute dans la copie 0 (votée, le programme continue), puis dans la copie 1 (seconde erreur : reset du SoC USER), puis dans la copie 2, puis dans la copie 0.
+
+3. **Synthèse et évaluation** : générez le bitstream (`make _emu_ng_medium_soc3_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF, RAM) et la fréquence maximale.
+
+4. **Validation sur la carte** :
+   - S8 : les lignes `Loop` continuent, sans reset ; puis S9 : le superviseur fait un reset du SoC USER (LD9 à LD11) ;
+   - avec le debug (`_emu_ng_medium_soc3_wardrv_fsm_fault_debug`) : `picosoc_inject_cpu <copie> 0x1`, et capture du HWLA : quels bits de `diff` se lèvent pour une faute dans chaque copie ?
+
+### Questions
+
+1. Pourquoi le superviseur ne fait-il pas de reset à la première erreur ? Pourquoi en fait-il un à la seconde ?
+2. Après une première erreur votée, que devient la copie fautive ? Le système est-il encore protégé ? Comment pourrait-on la resynchroniser sans reset ?
+3. Le voteur lui-même est-il protégé ? Que se passe-t-il pour une faute dans le voteur ?
+4. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ par rapport au lock-step et aux labos précédents.
+5. **Synthèse des labos** : tableau comparatif des configurations (labo03 sans protection, labo04 registres parité / TMR, labo05 banc de registres ECC, labo06 lock-step, labo07 TMR) : LUT, DFF, RAM, $F_{\max}$, erreurs détectées, erreurs corrigées, disponibilité de l'application (reset ou non).
 
 ---
 
