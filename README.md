@@ -15,7 +15,6 @@
 - [labo05 : CPU – Banc de registres ECC et Scrubbing](#labo05--cpu--banc-de-registres-ecc-et-scrubbing)
 - [labo06 : SoC USER – Lock-Step](#labo06--soc-user--lock-step)
 - [labo07 : SoC USER – TMR](#labo07--soc-user--tmr)
-- [Annexe : Contournement d’une erreur dans le compilateur C](#annexe--contournement-dune-erreur-dans-le-compilateur-c)
 
 ---
 
@@ -69,7 +68,7 @@ Ce rapport possède les sections suivantes :
   - Tableau comparatif des 4 approches (None, Parité, TMR, ECC 32b) : bits de redondance, nombre d'erreurs détectées et corrigées « à coup sûr ».
   - Ressources (LUT, DFF) et $F_{\max}$ des 5 cibles de synthèse.
 - **Étude du SoC & Superviseur** (labo03)
-  - Inventaire des éléments mémorisants du CPU (hors debug et CSR) : taille, effet d'une inversion de bit.
+  - Inventaire des éléments mémorisants du CPU (hors debug et CSR) : taille, états de production et de consommation, conséquence d'un SEU.
   - Rôle du superviseur, actions entreprises, ce qu'il détecte en configuration `soc1`.
   - Réponses obligatoires aux 4 questions d'analyse d'impact d'un SEE :
     1. Que se passe-t-il si un SEE intervient dans l'un des processeurs applicatifs ?
@@ -81,7 +80,8 @@ Ce rapport possède les sections suivantes :
 - **CPU durci : registres parité / TMR** (labo04)
   - Modifications apportées aux sources HDL du CPU (injection, registres protégés, signaux d'erreur).
   - Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
-  - Registres protégés et bascules ajoutées ; calcul de `error_uncorrected` registre par registre.
+  - Registres protégés et bascules ajoutées ; distances de Hamming entre les états de `state_r`.
+  - Resets inutiles de la parité (registre non consommé) ; calcul de `error_uncorrected` registre par registre.
   - Résultats de synthèse de la parité et du TMR (LUT, DFF, $F_{\max}$), éléments restant sans protection.
 - **CPU durci : banc de registres ECC et scrubbing** (labo05)
   - Modifications apportées au banc de registres (ECC, injection, *scrubber*).
@@ -91,6 +91,7 @@ Ce rapport possède les sections suivantes :
 - **SoC USER Lock-Step** (labo06)
   - Modifications apportées au module `cpu_safety`.
   - Rôle de `LOCK_STEP_DEPTH` et valeur choisie entre 0, 2 et 10.
+  - Injections `0x1` et `0x3` dans un processeur durci : ce que le lock-step détecte, et pourquoi.
   - Délai entre l'injection et la détection (simulation, HWLA) ; fautes non détectées ; action du superviseur.
   - Résultats de synthèse et performances.
 - **SoC USER TMR** (labo07)
@@ -441,7 +442,13 @@ Dans ce laboratoire, vous étudiez le SoC **sans aucune protection** (configurat
 
 ### Analyse du SoC
 
-1. **Processeur (WardRV)** : à partir des sources du CPU (dépôt [asylum-processor-WardRV](https://github.com/deuskane/asylum-processor-WardRV), dossier `hdl/fsm`), établissez la liste complète de ses éléments mémorisants (compteur de programme, banc de registres, état de la machine à états, registres internes...), **hors module de debug** (`WardRV_fsm_debug*`) **et hors registres de contrôle et d'état** (CSR, `WardRV_fsm_csr`). Pour chacun, indiquez sa taille et ce qu'une inversion d'un de ses bits provoquerait.
+1. **Processeur (WardRV)** : à partir des sources du CPU (dépôt [asylum-processor-WardRV](https://github.com/deuskane/asylum-processor-WardRV), dossier `hdl/fsm`), établissez la liste complète de ses éléments mémorisants (compteur de programme, banc de registres, état de la machine à états, registres internes...), **hors module de debug** (`WardRV_fsm_debug*`) **et hors registres de contrôle et d'état** (CSR, `WardRV_fsm_csr`). Pour chacun, indiquez :
+   - sa taille ;
+   - les états de la machine à états où il est **produit** (écrit) et ceux où il est **consommé** (lu) : en dehors de cette fenêtre, sa valeur n'est pas utilisée ;
+   - la conséquence d'un SEU (inversion d'un de ses bits), selon l'état de la machine à états où il survient.
+
+   | Registre | Taille | Produit en | Consommé en | Conséquence d'un SEU |
+   |---|---|---|---|---|
 
 2. **Superviseur** : à partir de `hdl/PicoSoC_top.vhd`, `hdl/cpu_safety.vhd` et du programme du superviseur `esw/system/supervisor.c` :
    - quels signaux du SoC USER le superviseur observe-t-il (`diff_o` de `cpu_safety`, contrôleur d'interruptions du superviseur) ?
@@ -514,7 +521,7 @@ Ces chiffres sont la référence des labos 04 à 07.
 
 ### Questions
 
-1. Liste des éléments mémorisants du processeur (hors debug et hors CSR), avec leur taille et l'effet d'une inversion de bit.
+1. Liste des éléments mémorisants du processeur (hors debug et hors CSR) : taille, états de production et de consommation, conséquence d'un SEU sur chacun.
 2. Rôle du superviseur et actions entreprises ; ce qu'il peut détecter en configuration `soc1`.
 3. Analyse d'impact d'un SEE :
    - Que se passe-t-il si un SEE intervient dans l'un des processeurs applicatifs ?
@@ -562,9 +569,9 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
 
 2. **Registres protégés par parité** : remplacez chaque registre du cœur relevé au labo03 (hors banc de registres, debug et CSR) par une instance de `safety_dff` avec `SAFETY_ALGO => USE_PARITY_EVEN`.
    - `safety_dff` écrit `data_i` quand `we_i = '1'` : pour chaque registre, branchez sa valeur suivante (`<registre>_next`) et sa condition d'écriture (`<registre>_we`, ou `'1'` pour un registre écrit à chaque cycle).
-   - Un registre d'un type énuméré (l'état de la machine à états) doit être converti en vecteur pour être stocké.
+   - Un registre d'un type énuméré (l'état de la machine à états) doit être converti en vecteur pour être stocké. Codez les états de `state_r` en binaire sur 3 bits, dans l'ordre de leur déclaration : `S_RESET` = 0x0, `S_FETCH` = 0x1, `S_DECODE` = 0x2, `S_EXECUTE` = 0x3, `S_BRANCH_DECISION` = 0x4, `S_MEMORY` = 0x5, `S_WRITEBACK` = 0x6, `S_TRAP` = 0x7, et dressez le tableau des distances de Hamming entre chaque paire d'états.
    - `safety_dff` démarre au reset avec la valeur 0 codée : vérifiez que c'est bien la valeur de reset de chaque registre (adresse de reset du SoC, premier état de la machine à états).
-   - Ajoutez à votre `safety_dff` (labo02) une entrée d'injection `inject_i` de 3 bits, à `"000"` par défaut, qui inverse un bit du mot codé mémorisé : avec la parité, le bit 0 inverse un bit de la donnée. L'injection de l'étape 1 passe maintenant par l'instance du compteur de programme (bit 2).
+   - Ajoutez à votre `safety_dff` (labo02) une entrée d'injection `inject_i` de 3 bits, à `"000"` par défaut, qui inverse un bit du mot codé mémorisé : avec la parité, le bit 0 inverse un bit de la donnée. L'injection de l'étape 1 passe maintenant par l'instance du compteur de programme : elle inverse le bit 2 de `pc_r`.
 
 3. **Signaux d'erreur** : le processeur fait sortir deux signaux, calculés à partir des `error_detected_o` et `error_corrected_o` de ses registres protégés :
    - `error_corrected` : le OU des `error_corrected_o` (erreurs corrigées) ;
@@ -600,10 +607,12 @@ Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug e
 
 1. Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
 2. Liste des registres protégés, avec leur taille : combien de bascules la parité et le TMR ajoutent-ils ?
-3. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ de la parité et du TMR, par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
-4. Avec deux copies fausses du même bit, que valent `error_detected_o` et `error_corrected_o` du registre ? Le superviseur est-il prévenu ? Que devient le programme ?
-5. Pourquoi calculer `error_uncorrected` registre par registre, plutôt que `(OU des error_detected_o) and not (OU des error_corrected_o)` ? Donnez un cas où les deux diffèrent.
-6. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
+3. Tableau des distances de Hamming entre les états de `state_r` (étape 2) : vers quels états un SEU peut-il faire passer la machine à états depuis chaque état ? Donnez deux sauts dangereux et leur effet. Quelle distance minimale entre les codes faudrait-il pour détecter un SEU, puis pour le corriger ?
+4. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ de la parité et du TMR, par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
+5. Avec deux copies fausses du même bit, que valent `error_detected_o` et `error_corrected_o` du registre ? Le superviseur est-il prévenu ? Que devient le programme ?
+6. Avec la parité, une erreur dans un registre qui sera réécrit avant d'être consommé provoque-t-elle un reset ? À l'aide de votre tableau de production et de consommation (labo03), donnez des exemples (registre, état). Comment ne signaler une erreur que lorsque le registre est réellement consommé ?
+7. Pourquoi calculer `error_uncorrected` registre par registre, plutôt que `(OU des error_detected_o) and not (OU des error_corrected_o)` ? Donnez un cas où les deux diffèrent.
+8. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
 
@@ -718,15 +727,18 @@ Dans ce laboratoire, la protection est portée au niveau système : le processeu
 
 4. **Validation sur la carte** :
    - S8 (copie 0) puis S9 (copie 1) : le superviseur fait un reset du SoC USER (LD9 à LD11) et les lignes `Loop` repartent de 0 ;
-   - avec le debug (`_emu_ng_medium_soc2_wardrv_fsm_fault_debug`) : `picosoc_inject_cpu 1 0x1` (injection dans le processeur de la copie 1), et capture du HWLA (`picosoc_hwla_dump`) : le HWLA se déclenche sur l'injection et enregistre `diff` ; relevez le délai entre l'injection et la détection.
+   - avec le debug (`_emu_ng_medium_soc2_wardrv_fsm_fault_debug`) : injection dans le processeur de la copie 1 et capture du HWLA (`picosoc_hwla_dump`), qui se déclenche sur l'injection et enregistre `diff` :
+     - `picosoc_inject_cpu 1 0x1` (une copie du compteur de programme) : `diff` se lève-t-il ?
+     - `picosoc_inject_cpu 1 0x3` (deux copies du compteur de programme) : relevez le délai entre l'injection et la levée de `diff`. Recommencez plusieurs fois : la faute est-elle toujours détectée ?
 
 ### Questions
 
 1. À quoi sert le paramètre générique `LOCK_STEP_DEPTH` ? Quelle valeur faut-il lui attribuer entre **0**, **2** et **10** ? Justifiez votre choix.
 2. Délai entre l'injection et la détection, en simulation et sur la carte (HWLA). De quoi dépend-il ?
-3. Une faute qui ne modifie aucune sortie du processeur est-elle détectée ? Donnez un exemple.
-4. Le lock-step détecte, mais ne corrige pas : que fait le superviseur ? Que perd l'application ?
-5. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ par rapport aux labos précédents.
+3. Pourquoi `picosoc_inject_cpu 1 0x1` ne lève-t-il pas `diff`, alors que `picosoc_inject_cpu 1 0x3` est détecté ? Pourquoi `0x3` n'est-il pas détecté à chaque fois ? Qu'apporte le lock-step à un processeur déjà durci ?
+4. Une faute qui ne modifie aucune sortie du processeur est-elle détectée ? Donnez un exemple.
+5. Le lock-step détecte, mais ne corrige pas : que fait le superviseur ? Que perd l'application ?
+6. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ par rapport aux labos précédents.
 
 ---
 
@@ -778,7 +790,7 @@ Dans ce dernier laboratoire, le processeur du SoC USER est **triplé** : les tro
 
 4. **Validation sur la carte** :
    - S8 : les lignes `Loop` continuent, sans reset ; puis S9 : le superviseur fait un reset du SoC USER (LD9 à LD11) ;
-   - avec le debug (`_emu_ng_medium_soc3_wardrv_fsm_fault_debug`) : `picosoc_inject_cpu <copie> 0x1`, et capture du HWLA : quels bits de `diff` se lèvent pour une faute dans chaque copie ?
+   - avec le debug (`_emu_ng_medium_soc3_wardrv_fsm_fault_debug`) : `picosoc_inject_cpu <copie> 0x1`, puis `picosoc_inject_cpu <copie> 0x3`, et capture du HWLA : quels bits de `diff` se lèvent dans chaque cas, pour une faute dans chaque copie ?
 
 ### Questions
 
@@ -788,17 +800,3 @@ Dans ce dernier laboratoire, le processeur du SoC USER est **triplé** : les tro
 4. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ par rapport au lock-step et aux labos précédents.
 5. **Synthèse des labos** : tableau comparatif des configurations (labo03 sans protection, labo04 registres parité / TMR, labo05 banc de registres ECC, labo06 lock-step, labo07 TMR) : LUT, DFF, RAM, $F_{\max}$, erreurs détectées, erreurs corrigées, disponibilité de l'application (reset ou non).
 
----
-
-## Annexe : Contournement d’une erreur dans le compilateur C
-
-Si vous rencontrez un comportement inattendu lors de la compilation des applications C pour le processeur RISC-V :
-
-1. Déclarez systématiquement les pointeurs vers les registres matériels avec le qualificatif `volatile` :
-   ```c
-   #define REG_POINTER ((volatile uint32_t *) 0x70000000)
-   ```
-2. Si le compilateur génère une instruction non supportée par l'architecture, forcez l'utilisation de l'ISA de base sans extensions compressées via l'option du Makefile :
-   ```makefile
-   CFLAGS += -mabi=ilp32 -march=rv32i
-   ```
