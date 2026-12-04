@@ -631,12 +631,23 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
 
 2. Le banc de registres est dans `asylum-processor-WardRV/hdl/fsm/WardRV_fsm_regfile.vhd` : une RAM `ram_2r1w` de 32 mots de 32 bits, avec deux ports de lecture asynchrones (`rs1`, `rs2`) et un port d'écriture (`rd`). `x0` n'est jamais lu (il vaut toujours 0).
 
+   **Tout le travail de ce labo se fait dans ce module** : codage, décodage, injection et *scrubber*. Ajoutez à son entité les ports dont il a besoin (états de la machine à états, injection, signaux d'erreur) et reliez-les dans `WardRV_fsm.vhd`.
+
+3. **Lecture et consommation** : les adresses `rs1` et `rs2` viennent du registre d'instruction, la RAM est donc lue dès `S_DECODE`. La donnée lue n'est **consommée** que plus tard :
+   - en `S_EXECUTE` (opérandes de l'ALU) ;
+   - en `S_BRANCH_DECISION` (comparaison d'un branchement) ;
+   - en `S_MEMORY` (donnée d'un *store*), pendant tout l'accès mémoire.
+
+   Dans les autres états, personne n'utilise la sortie de la RAM. En `S_FETCH`, les adresses sont encore celles de l'instruction précédente. Comme pour la parité du labo04, une erreur ne compte que si la donnée est consommée.
+
 ### Travail demandé
 
 1. **Banc de registres ECC** :
    - la RAM stocke des mots codés de `encoded_size(32, USE_ECC)` bits ;
    - le mot écrit est codé par `encode`, chacun des deux mots lus est décodé par `decode` ;
-   - les deux décodeurs (seulement pour un port qui lit) s'ajoutent aux signaux d'erreur du processeur (`error_corrected`, `error_uncorrected`, labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER.
+   - les deux décodeurs s'ajoutent aux signaux d'erreur du processeur (`error_corrected`, `error_uncorrected`, labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER ;
+   - l'erreur d'un décodeur ne compte que si son port lit (`rs1_re_i`, `rs2_re_i`) **et** si la donnée est consommée dans l'état courant (voir la mise en place) ;
+   - décodez au moment de la consommation : un registre qui mémoriserait en `S_DECODE` le mot décodé ne serait pas protégé jusqu'à `S_MEMORY`.
 
 2. **Injection d'erreur** : implémentez l'injection par les bits 2 et 3 de l'entrée d'injection du processeur : chacun inverse un bit différent du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé).
    - `picosoc_inject_cpu <processeur> 0x8` (bit 3) injecte une **erreur simple** ; `picosoc_inject_cpu <processeur> 0xC` (bits 2 et 3, dans le même cycle) une **erreur double** dans le même mot.
@@ -644,7 +655,7 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
    - Sans scrubbing, l'erreur reste dans la RAM jusqu'à la prochaine écriture du registre, et elle est corrigée à chaque lecture. Que se passe-t-il si une deuxième erreur touche le même mot entre-temps ?
 
 3. **Scrubbing** : une erreur corrigée à la lecture reste dans la RAM. Le *scrubber* parcourt le banc de registres (`x1` à `x31`), relit chaque mot et réécrit le mot corrigé quand `decode` a corrigé une erreur.
-   - Relevez dans la machine à états de `WardRV_fsm` les états où le processeur ne lit pas et n'écrit pas dans le banc de registres.
+   - Relevez dans la machine à états de `WardRV_fsm` les états où le processeur ne consomme pas de donnée lue et n'écrit pas dans le banc de registres. Le *scrubber* y emprunte un port de lecture ou le port d'écriture sans gêner l'instruction en cours.
    - Utilisez **deux de ces états consécutifs** : dans le premier, le *scrubber* lit et décode le registre pointé (un port de lecture, à l'adresse du *scrubber*), et mémorise le mot corrigé ; dans le second, il le réécrit si une erreur a été corrigée (port d'écriture), puis il passe au registre suivant.
 
 4. **Simulation** : le comportement du processeur ne doit pas changer.
@@ -675,9 +686,10 @@ Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV*
 1. Taille du mot codé et surcoût mémoire du banc de registres ECC.
 2. Lorsqu'une erreur intervient dans une case du banc de registres, quel est le nombre de cycles d'horloge **minimum** et **maximum** avant sa correction effective par le *scrubber* ?
 3. Pourquoi le *scrubbing* est-il nécessaire alors que chaque lecture corrige déjà l'erreur ?
-4. Erreur double (`0xC`) : qui la détecte, que fait le superviseur, et que devient le mot faux après le reset du SoC USER ?
-5. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
-6. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
+4. La RAM est lue dès `S_DECODE`, mais la donnée est consommée en `S_EXECUTE`, `S_BRANCH_DECISION` et `S_MEMORY`. Pourquoi les signaux d'erreur des décodeurs sont-ils pris dans ces états et pas en `S_DECODE` ? Donnez un cas de fausse alarme et un cas d'erreur manquée si on se trompe d'état.
+5. Erreur double (`0xC`) : qui la détecte, que fait le superviseur, et que devient le mot faux après le reset du SoC USER ?
+6. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
+7. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
 
 ---
 
