@@ -20,22 +20,21 @@
 
 ## Préambule
 
-Dans ces séances de TP, nous allons rendre tolérant aux fautes un System-on-Chip (SoC) académique, pour une application spatiale.
+Dans ces séances de TP, vous rendez tolérant aux fautes un System-on-Chip (SoC) académique, pour une application spatiale.
 
-Ce SoC, **PicoSoC**, est construit autour du processeur RISC-V **WardRV** (jeu d'instructions RV32I) et de plusieurs périphériques (GPIO, UART, SPI, I2C, PWM, Timer, ...). Il comprend deux parties :
+Ce SoC, **PicoSoC**, est construit autour du processeur RISC-V **WardRV** (RV32I) et de périphériques (GPIO, UART, SPI, I2C, PWM, timer...). Le **SoC USER** exécute l'application ; le **SoC superviseur** le surveille et le réinitialise en cas d'erreur.
 
-- le **SoC USER** (applicatif), qui exécute l'application ;
-- le **SoC superviseur**, qui surveille le SoC USER et le réinitialise en cas d'erreur.
+![labo-preambule.png](doc/ressources/labo-preambule.png)
 
-Les TPs comptent 7 labos, répartis sur 4 séances de 4 h :
+7 labos, sur 4 séances de 4 h :
 
 | Étape | Labo | Ce que vous modifiez |
 |---|---|---|
-| Prise en main de l'environnement logiciel et matériel | *labo01* | un circuit simple, sous Impulse |
-| Techniques de sûreté dans une bibliothèque dédiée | *labo02* | votre bibliothèque `safety_pkg` (parité, TMR, ECC) |
+| Prise en main de l'environnement | *labo01* | un circuit simple, sous Impulse |
+| Techniques de sûreté dans une bibliothèque | *labo02* | votre bibliothèque `safety_pkg` (parité, TMR, ECC) |
 | Étude du SoC et du superviseur | *labo03* | rien : analyse du SoC et résultats de référence |
-| Sûreté au cœur du processeur | *labo04*, *labo05* | les sources du CPU WardRV : registres protégés par parité puis TMR, puis banc de registres ECC avec *scrubbing* |
-| Sûreté au niveau du SoC | *labo06*, *labo07* | le module `cpu_safety` du SoC : duplication (Lock-Step), puis triplication (TMR) du CPU |
+| Sûreté dans le processeur | *labo04*, *labo05* | WardRV : registres protégés (parité, puis TMR), puis banc de registres ECC avec *scrubbing* |
+| Sûreté au niveau du SoC | *labo06*, *labo07* | `cpu_safety` : duplication (lock-step), puis triplication (TMR) du CPU |
 
 > [!IMPORTANT]
 > Les premiers labos sont dirigistes ; la difficulté et l'autonomie requise sont croissantes.
@@ -44,63 +43,24 @@ Les TPs comptent 7 labos, répartis sur 4 séances de 4 h :
 
 ### Évaluation
 
-#### Livraison
+**Livraison** : une archive avec votre rapport en PDF et vos sources modifiées.
 
-Une archive contenant votre rapport au format PDF ainsi que l'ensemble de vos codes sources modifiés.
-
-#### Rapport
-
-Un rapport d’une dizaine de pages doit être fourni pour évaluer les acquis de cette unité.
+**Rapport** : une dizaine de pages, avec les sections suivantes.
 
 > [!IMPORTANT]
-> Vous pouvez utiliser l'IA pour générer votre rapport, cependant il faudra le préciser explicitement dans l'introduction.
+> Vous pouvez utiliser l'IA pour générer votre rapport, mais précisez-le explicitement dans l'introduction.
 
-Ce rapport possède les sections suivantes :
-
-- **Introduction**
-  - Explication des enjeux d’un circuit numérique pour une application spatiale (effets des radiations, SEE, SEU, SEL).
-- **Outils et environnement** (labo01)
-  - Prise en main des outils (Impulse, flot NanoXplore), complexité et problèmes rencontrés.
-  - Réponses aux questions du labo01 (ressources du circuit, bancs 1.8V / 3.3V).
-- **Safety Package** (labo02)
-  - Présentation de la bibliothèque de protection de données.
-  - Avantages et inconvénients de la parité paire par rapport à la parité impaire.
-  - Tableau comparatif des 4 approches (None, Parité, TMR, ECC 32b) : bits de redondance, nombre d'erreurs détectées et corrigées « à coup sûr ».
-  - Ressources (LUT, DFF) et $F_{\max}$ des 5 cibles de synthèse.
-- **Étude du SoC & Superviseur** (labo03)
-  - Inventaire des éléments mémorisants du CPU (hors debug et CSR) : taille, états de production et de consommation, conséquence d'un SEU.
-  - Rôle du superviseur, actions entreprises, ce qu'il détecte en configuration `soc1`.
-  - Réponses obligatoires aux 4 questions d'analyse d'impact d'un SEE :
-    1. Que se passe-t-il si un SEE intervient dans l'un des processeurs applicatifs ?
-    2. Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC applicatif ?
-    3. Que se passe-t-il si un SEE intervient dans le processeur du SoC superviseur ?
-    4. Que se passe-t-il si un SEE intervient dans l'un des GPIOs du SoC superviseur ?
-  - Observations de l'injection de faute sur la carte.
-  - Résultats de référence (ressources LUT/DFF et $F_{\max}$).
-- **CPU durci : registres parité / TMR** (labo04)
-  - Modifications apportées aux sources HDL du CPU (injection, registres protégés, signaux d'erreur).
-  - Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
-  - Registres protégés et bascules ajoutées ; distances de Hamming entre les états de `state_r`.
-  - Resets inutiles de la parité (registre non consommé) ; calcul de `error_uncorrected` registre par registre.
-  - Résultats de synthèse de la parité et du TMR (LUT, DFF, $F_{\max}$), éléments restant sans protection.
-- **CPU durci : banc de registres ECC et scrubbing** (labo05)
-  - Modifications apportées au banc de registres (ECC, injection, *scrubber*).
-  - Nombre de cycles minimum et maximum avant la correction d'une erreur par le *scrubber* ; utilité du *scrubbing*.
-  - Effet d'une erreur simple et d'une erreur double (`0x8`, `0xC`) ; contenu de la RAM au démarrage et après un reset.
-  - Résultats de synthèse de l'ECC et du *scrubber* (LUT, DFF, RAM, $F_{\max}$), éléments restant sans protection.
-- **SoC USER Lock-Step** (labo06)
-  - Modifications apportées au module `cpu_safety`.
-  - Rôle de `LOCK_STEP_DEPTH` et valeur choisie entre 0, 2 et 10.
-  - Injections `0x1` et `0x3` dans un processeur durci : ce que le lock-step détecte, et pourquoi.
-  - Délai entre l'injection et la détection (simulation, HWLA) ; fautes non détectées ; action du superviseur.
-  - Résultats de synthèse et performances.
-- **SoC USER TMR** (labo07)
-  - Implémentation du TMR au niveau système.
-  - Comportement du superviseur à la première et à la seconde erreur ; devenir de la copie fautive ; protection du voteur.
-  - Résultats de synthèse et performances.
-- **Conclusion**
-  - Tableau comparatif des configurations des labos 03 à 07 (question 5 du labo07) : LUT, DFF, RAM, $F_{\max}$, erreurs détectées, erreurs corrigées, disponibilité de l'application.
-  - Comparaison globale entre une approche non tolérante aux radiations et les différentes architectures résistantes (facilité de mise en œuvre, surcoût en surface, impact sur la fréquence d’horloge).
+| Section | Contenu |
+|---|---|
+| Introduction | les enjeux d'un circuit numérique pour une application spatiale (radiations, SEE, SEU, SEL) |
+| Outils et environnement | la prise en main d'Impulse et du flot NanoXplore, les difficultés rencontrées ; questions du labo01 |
+| Safety Package | la bibliothèque de protection ; questions du labo02 |
+| Étude du SoC et du superviseur | questions du labo03, dont les 4 questions d'analyse d'impact d'un SEE (**obligatoires**) |
+| CPU durci : registres | vos modifications du processeur ; questions du labo04 |
+| CPU durci : banc de registres | vos modifications du banc de registres ; questions du labo05 |
+| SoC USER Lock-Step | vos modifications de `cpu_safety` ; questions du labo06 |
+| SoC USER TMR | vos modifications de `cpu_safety` ; questions 1 à 4 du labo07 |
+| Conclusion | le tableau de synthèse des labos (question 5 du labo07) ; une comparaison globale des architectures (facilité de mise en œuvre, surcoût en surface, impact sur la fréquence) |
 
 ---
 
