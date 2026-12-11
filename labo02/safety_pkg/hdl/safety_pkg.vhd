@@ -76,7 +76,8 @@ package safety_pkg is
 
     ---------------------------------------------------------------------------
     -- Decode Functions
-    -- Return : error_corrected & error_detected & decoded_data
+    -- Return : record safety_dec_t (status.error_detected,
+    --          status.error_corrected, data : the decoded data)
     ---------------------------------------------------------------------------
     function decode(data_enc : std_logic_vector; safety : safety_algo_t       ) return safety_dec_t;
     function decode(data_enc : std_logic_vector; safety : safety_none_t       ) return safety_dec_t;

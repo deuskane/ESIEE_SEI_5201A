@@ -6,7 +6,7 @@ function init_main()
     local work_branch=student
     local cores_repo=asylum-cores
     local cores_branch=main
-    local git_url="https://github.com/"
+    local git_url="https://github.com"
     local git_user=deuskane
     
     # Header

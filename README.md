@@ -227,7 +227,7 @@ make help        # variables, règles et cibles
 | `hdl/safety_pkg.vhd` | déclaration du package (API) : **ne pas modifier** |
 | `hdl/safety_pkg_body.vhd` | corps du package : **à compléter** |
 | `hdl/safety_enc.vhd`, `hdl/safety_dec.vhd` | encodeur et décodeur, construits avec `encode` et `decode` |
-| `hdl/safety_dff.vhd` | registre protégé : encodeur, registre, décodeur |
+| `hdl/safety_dff.vhd` | registre protégé : encodeur, registre, décodeur (son générique `SELF_REFRESH` reste à `false` dans ce TP) |
 | `sim/tb_safety_*.vhd` | un banc de test par schéma de protection (fournis) |
 | `syn/top_safety_dff.vhd` | top de synthèse : un registre protégé de `WIDTH` bits, entrées et sorties registrées |
 
@@ -243,15 +243,16 @@ make help        # variables, règles et cibles
 
 Les fonctions sont **surchargées** sur le type de chaque schéma (par exemple `encode(data, SAFETY_TMR)`) ; les entités (`safety_enc`, `safety_dec`, `safety_dff`) choisissent le schéma par leur générique `SAFETY_ALGO`.
 
-- `encoded_size(data_len, safety)` et `decoded_size(data_len, safety)` : tailles du mot codé et de la donnée ;
+- `encoded_size(data_len, safety)` : taille du mot codé d'une donnée de `data_len` bits ;
+- `decoded_size(data_len, safety)` : l'inverse, taille de la donnée d'un mot codé de `data_len` bits (appelée seulement avec une taille donnée par `encoded_size`) ;
 - `encode(data, safety)` : la donnée avec ses bits de redondance ;
-- `decode(data_enc, safety)` : la donnée, corrigée si possible, avec `error_detected` (une erreur, corrigée ou non) et `error_corrected` (`decode` l'a corrigée). La procédure `decode` de `safety_dec` est déjà écrite.
+- `decode(data_enc, safety)` : la donnée, corrigée si possible, avec `error_detected` (une erreur, corrigée ou non) et `error_corrected` (`decode` l'a corrigée). En TMR, toute différence entre les copies donne `error_detected = error_corrected = 1`, même quand le vote se trompe (deux copies fausses sur le même bit). Les procédures `decode`, utilisées par `safety_dec`, appellent la fonction : elles sont déjà écrites.
 
 Format du mot codé (voir le schéma) : en parité, le bit de parité est en poids fort (`parité & data`), et le mot codé a un nombre pair (paire) ou impair (impaire) de bits à `1` ; en TMR, `data & data & data`, décodé par un vote bit à bit ; en ECC, l'ordre des bits est libre si `encode` et `decode` sont cohérents.
 
 ### Travail demandé
 
-Le schéma *None* est déjà écrit. Pour les autres, les fonctions marquées `-- TODO` s'arrêtent sur une assertion (par exemple `encode SAFETY_PARITY_EVEN : TODO`) : complétez-les dans l'ordre du tableau, en validant chacune par sa simulation. Chaque banc de test encode une donnée de 4 bits, injecte 0 à 3 erreurs et vérifie `error_detected`, `error_corrected`, la donnée décodée, `encoded_size` et `decoded_size`.
+Le schéma *None* est déjà écrit. Pour les autres, les fonctions marquées `-- TODO` s'arrêtent sur une assertion (par exemple `encode SAFETY_PARITY_EVEN : TODO`) : complétez-les dans l'ordre du tableau, en validant chacune par sa simulation. Chaque banc de test encode une donnée de 4 bits, injecte 0 à 3 erreurs (0 à 2 en ECC) et vérifie `error_detected`, `error_corrected`, la donnée décodée, `encoded_size` et `decoded_size`.
 
 | Schéma | Simulation | Synthèse (registre protégé de 32 bits) |
 |---|---|---|
@@ -261,7 +262,7 @@ Le schéma *None* est déjà écrit. Pour les autres, les fonctions marquées `-
 | TMR | `make sim_safety_tmr` | `make emu_ng_medium_safety_dff_tmr` |
 | ECC | `make sim_safety_ecc` | `make emu_ng_medium_safety_dff_ecc` |
 
-`make nonreg` lance toutes les simulations. La synthèse, le placement et le routage utilisent les outils NanoXplore (ceux d'Impulse), appelés par fusesoc. Rapports, dans `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_<schéma>-nxmap/` :
+`make -k nonreg` lance toutes les simulations, même quand l'une échoue (sans `-k`, `make` s'arrête au premier échec, et `sim_safety_ecc` passe en premier). La synthèse, le placement et le routage utilisent les outils NanoXplore (ceux d'Impulse), appelés par fusesoc. Rapports, dans `build/asylum_utils_safety_1.0.0/emu_ng_medium_safety_dff_<schéma>-nxmap/` :
 
 - utilisation du FPGA : `work/routing/instances.rpt` ;
 - timing : `work/routing/general.log` ;
