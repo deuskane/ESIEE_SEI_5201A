@@ -541,109 +541,67 @@ Ces chiffres sont la référence des labos 04 à 07.
 
 ## labo04 : CPU – Registres protégés (parité, TMR)
 
-Dans ce laboratoire, vous modifiez **directement le code VHDL du processeur WardRV** : ses registres internes sont protégés grâce à l'encodeur `safety_enc` et au décodeur `safety_dec` de votre Safety Package (labo02), autour d'un registre qui mémorise le mot codé, d'abord par une parité (détection), puis par un TMR (triplication et vote majoritaire, correction). Les erreurs non corrigées sont signalées au superviseur.
+Vous protégez les registres internes du processeur WardRV, d'abord par une parité (détection), puis par un TMR (correction). Une erreur non corrigée est signalée au superviseur, qui fait un reset du SoC USER. Le banc de registres est traité au labo05 ; le debug et les CSR ne sont pas modifiés.
 
-Le banc de registres (`x1` à `x31`) est traité au labo05. Le module de debug et les registres de contrôle et d'état (CSR) ne sont pas modifiés.
+![labo04](doc/ressources/labo-labo04.png)
 
 ### Mise en place
 
-1. Placez-vous dans le dossier `labo04` et exécutez le script d'initialisation :
+```bash
+cd labo04
+./init.sh   # copie le SoC du labo03, récupère WardRV, déclare dans fusesoc votre WardRV et votre Safety Package
+```
 
-   ```bash
-   cd labo04
-   ./init.sh
-   ```
-
-   Ce script :
-   - copie le SoC du labo03 (`asylum-soc-picosoc`) ;
-   - récupère les sources du processeur (`asylum-processor-WardRV`), à la version utilisée par le SoC ;
-   - déclare dans **fusesoc** votre copie du processeur (elle remplace celle de la bibliothèque `asylum-cores`) et votre Safety Package du labo02.
-
-2. Les sources du cœur sont dans `asylum-processor-WardRV/hdl/fsm` : `WardRV_fsm.vhd` (machine à états, compteur de programme, instruction...), `WardRV_fsm_fetch.vhd`, `WardRV_fsm_memory.vhd`... Ne modifiez ni les fichiers du debug (`WardRV_fsm_debug*`, `hdl/debug`) ni `WardRV_fsm_csr.vhd`.
-
-3. Pour utiliser votre Safety Package dans le processeur, ajoutez `asylum:utils:safety` à la liste `depend` du fileset `files_hdl` de `asylum-processor-WardRV/WardRV.core`, puis `use asylum.safety_pkg.all;` dans les fichiers VHDL concernés.
+- Sources du cœur : `asylum-processor-WardRV/hdl/fsm` (`WardRV_fsm.vhd`, `WardRV_fsm_fetch.vhd`, `WardRV_fsm_memory.vhd`...). Ne modifiez pas le debug (`WardRV_fsm_debug*`, `hdl/debug`) ni `WardRV_fsm_csr.vhd`.
+- Safety Package : ajoutez `asylum:utils:safety` au `depend` du fileset `files_hdl` de `WardRV.core`, et `use asylum.safety_pkg.all;` dans les fichiers concernés.
 
 ### Travail demandé
-1. **Injection d'erreur dans le processeur** : le SoC contient une chaîne JTAG composée des éléments suivants :
-   1. l'unité de debug des processeurs utilisateurs ;
-   2. l'unité de debug du processeur superviseur ;
-   3. l'analyseur logique embarqué (HWLA) du SoC ;
-   4. le TAP d'injection du SoC.
 
-   Le TAP d'injection du SoC contient en particulier un registre qui fournit à chaque processeur 4 impulsions d'injection d'erreur.
+1. **Injection** : le TAP d'injection, dernier de la chaîne JTAG, envoie 4 impulsions à chaque processeur, sur l'entrée `inject_i` de `cpu_wrapper`, encore inutilisée (bits 0 et 1 : ce labo ; bits 2 et 3 : labo05).
+   - Ajoutez une entrée `inject_i` de 4 bits à `WardRV_fsm` et `sbi_WardRV_fsm`, et reliez-la dans `cpu_wrapper`.
+   - `inject_i(0)` inverse `pc_r(2)`.
+   - Sur la carte (`make emu_ng_medium_soc1_wardrv_fsm_fault_debug`), injectez avec `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
 
-   Ces 4 bits arrivent sur l'entrée `inject_i` de `cpu_wrapper`, encore inutilisée. Ce labo utilise les bits 0 et 1, les bits 2 et 3 servent au labo05.
+   Le JTAG et le terminal partagent TP2 et le câble : pas de lignes `Loop` pendant qu'OpenOCD tourne.
 
-   Ce registre s'écrit avec la commande OpenOCD `picosoc_inject_cpu <processeur> <masque>`.
+   | Étape | Commande |
+   |---|---|
+   | JTAG | S5 S6 à `10`, puis `tools/openocd/openocd.sh ft232r` |
+   | Injection | dans un autre terminal, `telnet localhost 4444`, puis `picosoc_inject_cpu <processeur> <masque>` |
+   | Fin | `shutdown` (arrête OpenOCD), S5 S6 à `00`, puis `tools/uart/uart.sh /dev/ttyUSB0 9600` |
 
-   - Ajoutez une entrée d'injection de 4 bits à `sbi_WardRV_fsm` et à `WardRV_fsm`, et reliez-la à `inject_i` dans `cpu_wrapper`.
-   - Dans `WardRV_fsm`, une impulsion sur le bit 0 inverse le bit 2 du compteur de programme (`pc_r`). Aux étapes suivantes, l'injection inversera un bit du mot **codé** mémorisé (après l'encodage).
-   - Sur la carte (`emu_ng_medium_soc1_wardrv_fsm_fault_debug`), utilisez la commande `picosoc_inject_cpu 0 0x1`.
+2. **Parité** : chaque registre relevé au labo03 devient `safety_enc`, un registre qui mémorise le mot codé, puis `safety_dec` (`SAFETY_ALGO => USE_PARITY_EVEN`). `state_r` est d'un type énuméré : choisissez son codage.
+   - L'injection inverse maintenant un bit du **mot codé** de `pc_r` : `inject_i(0)` le bit 2, `inject_i(1)` le bit 3.
 
-   > [!IMPORTANT]
-   > Le JTAG et le terminal utilisent les mêmes broches de TP2 et le même câble : on ne peut pas avoir la sortie UART pendant qu'OpenOCD tourne.
+3. **Signaux d'erreur** : deux nouvelles sorties de `WardRV_fsm`, `sbi_WardRV_fsm` et `cpu_wrapper` :
+   - `error_corrected` : OU des `error_corrected_o` des décodeurs ;
+   - `error_uncorrected` : OU, **registre par registre**, de `error_detected_o and not error_corrected_o` ;
+   - dans `cpu_safety` (`SAFETY = "none"`), `error_uncorrected` pilote le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o`.
 
-   Pour utiliser OpenOCD :
-   - positionnez les interrupteurs S5 S6 à `10` ;
-   - lancez le serveur OpenOCD : `tools/openocd/openocd.sh ft232r` ;
-   - dans un autre terminal, connectez-vous à OpenOCD par telnet : `telnet localhost 4444` ;
-   - pour injecter une erreur, utilisez la commande `picosoc_inject_cpu ...` ;
-   - pour quitter telnet, utilisez la commande `exit`, ou `shutdown` qui arrête aussi OpenOCD ;
-   - repassez S5 S6 à `00` et relancez le terminal (`tools/uart/uart.sh /dev/ttyUSB0 9600`) pour revoir les lignes `Loop`.
+   Que se passe-t-il avec un bit inversé (`0x1`), puis avec deux (`0x3`) ?
 
-2. **Registres protégés par parité** : remplacez chaque registre du cœur relevé au labo03 (hors banc de registres, debug et CSR) par un registre qui mémorise le mot codé, entre une instance de `safety_enc` et une instance de `safety_dec`, avec `SAFETY_ALGO => USE_PARITY_EVEN`.
+4. **TMR** : passez en `SAFETY_ALGO => USE_TMR`. `inject_i(0)` inverse le bit 2 du mot codé, `inject_i(1)` le bit 34 (le bit 2 d'une autre copie). Mêmes essais : `0x1`, puis `0x3`.
 
-3. **Signaux d'erreur** : le processeur fait sortir deux signaux, calculés à partir des `error_detected_o` et `error_corrected_o` de ses registres protégés :
-   - `error_corrected` : le OU des `error_corrected` (erreurs corrigées) ;
-   - `error_uncorrected` : le OU, **registre par registre**, de `error_detected and not error_corrected` (erreurs détectées et non corrigées) ;
-   - deux nouveaux ports de sortie du cœur (`WardRV_fsm`), puis de `sbi_WardRV_fsm`, puis de `cpu_wrapper` ;
-   - dans `cpu_safety` du SoC, avec `SAFETY = "none"`, le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` vaut `error_uncorrected` : seule une erreur **non corrigée** est signalée au superviseur, qui fait alors un reset du SoC USER ;
-   - pour l'injection d'erreur, sur le mot codé de `pc_r` :
-     - `inject_i(0)` inverse le bit 2 ;
-     - `inject_i(1)` inverse le bit 3 ;
-   - que se passe-t-il si on inverse un seul bit ?
-   - que se passe-t-il si on inverse 2 bits ?
+5. **Vérification** (avec la parité, puis avec le TMR) :
 
-4. **Registres TMR** : passez les registres protégés en `SAFETY_ALGO => USE_TMR`.
-   - pour l'injection d'erreur, sur le mot codé de `pc_r` :
-     - `inject_i(0)` inverse le bit 2 ;
-     - `inject_i(1)` inverse le bit 34 (le bit 2 d'une autre copie) ;
-   - que se passe-t-il si on inverse un seul bit ?
-   - que se passe-t-il si on inverse 2 bits ?
-
-5. **Simulation** (avec la parité, puis avec le TMR) : le comportement du processeur ne doit pas changer.
-
-   ```bash
-   make sim_soc1_wardrv_fsm_fault_c_user_loop_sequence   # l'application de référence
-   make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
-   ```
-
-   Injection dans le processeur pendant l'application de référence :
-
-   ```bash
-   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc   # inject_i(0) de la copie 0, par le TAP d'injection
-   ```
-
-   Après 2 lignes `Loop`, le banc de test passe les broches de TP2 en JTAG, écrit le registre INJECT (`picosoc_inject_cpu 0 0x1`), puis revient à l'UART.
-
-   Qu'observez-vous ?
-
-6. **Synthèse et évaluation** (avec la parité, puis avec le TMR) : générez le bitstream (`make emu_ng_medium_soc1_wardrv_fsm_fault`) et relevez les ressources (LUT, DFF) et la fréquence maximale, comme au labo03.
-
-7. **Validation sur la carte** (bitstream avec le debug) :
-   - parité : après `picosoc_inject_cpu 0 0x1`, le superviseur fait un reset du SoC USER (LD9 à LD11) et les lignes `Loop` repartent de 0 ;
-   - TMR : l'application de référence affiche la même suite de lignes `Loop` qu'au labo03, y compris après `picosoc_inject_cpu 0 0x1` (une copie fausse), sans reset du superviseur. Et avec `picosoc_inject_cpu 0 0x3` (deux copies fausses en même temps) ?
+   | Cible `make` | Attendu |
+   |---|---|
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_sequence` | la suite de lignes `Loop` du labo03 |
+   | `sim_soc1_wardrv_fsm_fault_c_test_*` | les tests d'intégration passent |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc` | `picosoc_inject_cpu 0 0x1` après 2 lignes `Loop` : qu'observez-vous ? |
+   | `emu_ng_medium_soc1_wardrv_fsm_fault` | LUT, DFF et $F_{\max}$, relevés comme au labo03 |
+   | `emu_ng_medium_soc1_wardrv_fsm_fault_debug` | sur la carte, `0x1` puis `0x3` : reset du superviseur (LD9 à LD11) ou non ? |
 
 ### Questions
 
-1. Effet de l'injection sur le compteur de programme : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
-2. Liste des registres protégés, avec leur taille : combien de bascules la parité et le TMR ajoutent-ils ?
-3. `state_r` est d'un type énuméré : quel codage avez-vous choisi pour le stocker dans un registre protégé ? Dressez le tableau des distances de Hamming entre ses états : vers quels états un SEU peut-il faire passer la machine à états depuis chaque état ? Donnez deux sauts dangereux et leur effet. Quelle distance minimale entre les codes faudrait-il pour détecter un SEU, puis pour le corriger ?
-4. Surcoût en surface (LUT, DFF) et impact sur $F_{\max}$ de la parité et du TMR, par rapport aux résultats de référence du labo03. Expliquez l'impact sur la fréquence.
-5. Avec deux copies fausses du même bit, que valent `error_detected_o` et `error_corrected_o` du registre ? Le superviseur est-il prévenu ? Que devient le programme ?
-6. Avec la parité, une erreur dans un registre qui sera réécrit avant d'être consommé provoque-t-elle un reset ? À l'aide de votre tableau de production et de consommation (labo03), donnez des exemples (registre, état). Comment ne signaler une erreur que lorsque le registre est réellement consommé ?
+1. Effet de l'injection sur `pc_r` : sans protection, avec la parité, avec le TMR (une puis deux copies fausses).
+2. Registres protégés et leur taille : combien de bascules la parité et le TMR ajoutent-ils ?
+3. Quel codage avez-vous choisi pour `state_r` ? Dressez le tableau des distances de Hamming entre ses états, et donnez deux sauts dangereux et leur effet. Quelle distance minimale faudrait-il pour détecter un SEU, puis pour le corriger ?
+4. Surcoût en LUT et DFF, et impact sur $F_{\max}$ de la parité et du TMR, par rapport au labo03. Expliquez l'impact sur la fréquence.
+5. Avec deux copies fausses du même bit, que valent `error_detected_o` et `error_corrected_o` ? Le superviseur est-il prévenu ? Que devient le programme ?
+6. Avec la parité, une erreur dans un registre réécrit avant d'être consommé provoque-t-elle un reset ? Donnez des exemples (registre, état) à l'aide de votre tableau du labo03. Comment ne signaler que les erreurs consommées ?
 7. Pourquoi calculer `error_uncorrected` registre par registre, plutôt que `(OU des error_detected_o) and not (OU des error_corrected_o)` ? Donnez un cas où les deux diffèrent.
-8. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
+8. Quels éléments mémorisants du processeur restent sans protection ?
 
 ---
 
