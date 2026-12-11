@@ -18,6 +18,8 @@ CAPI=2:
 # 2026-09-16  1.0.0    mrosiere Created
 # 2026-11-25  1.0.0    mrosiere Emu SAFETY_ALGO parameter is safety_algo_t
 #                               (USE_NONE ... USE_ECC, was 0 ... 4)
+# 2026-12-11  1.0.0    mrosiere Dependencies pinned (=), the versions of PicoSoC
+#                               (student branch)
 #-----------------------------------------------------------------------------
 
 name        : asylum:utils:safety:1.0.0
@@ -44,7 +46,7 @@ filesets:
     file_type    : vhdlSource-2008
     logical_name : asylum
     depend :
-      - asylum:utils:pkg
+      - "=asylum:utils:pkg:1.12.0"
       
   #---------------------------------------
   sim:
@@ -57,7 +59,7 @@ filesets:
       - sim/tb_safety_ecc.vhd
     file_type : vhdlSource-2008
     depend       :
-      - bitvis:verification:uvvm 
+      - "=bitvis:verification:uvvm:2025.9.17"
 
   #---------------------------------------
   syn:
