@@ -83,7 +83,7 @@ Les outils utilisés sont :
 - **gtkwave** : visualisation des chronogrammes (simulations, captures du HWLA).
 
 > [!IMPORTANT]
-> Accès aux câbles USB sans `sudo` : une seule fois, après le labo02 (qui récupère le SoC), lancez `asylum-soc-picosoc/tools/udev/install.sh`, puis fermez et rouvrez la session.
+> Accès sans `sudo` aux câbles FTDI du SoC (câble USB-UART et JTAG, à partir du labo03) : une seule fois, après le labo02 (qui récupère le SoC), lancez `labo02/asylum-soc-picosoc/tools/udev/install.sh`, puis fermez et rouvrez la session.
 
 > [!WARNING]
 > Le port série de la carte (câble USB-UART) passe par la machine virtuelle : configurez son contrôleur USB en **USB 2.0 (EHCI)** ou **USB 3.0 (xHCI)**. Avec le contrôleur USB 1.1, des morceaux entiers des messages de la carte sont perdus.
@@ -103,13 +103,13 @@ Ce TP utilise la carte de développement DK625 intégrant un FPGA rad-hard NX1H3
 | Documentation | Lien |
 |---------------|------|
 | SoC | [PicoSoC](https://github.com/deuskane/asylum-soc-picosoc/tree/student) |
-| CPU | [WardRV](https://github.com/deuskane/asylum-processor-WardRV) |
+| CPU | [WardRV 1.5.0](https://github.com/deuskane/asylum-processor-WardRV/tree/asylum-processor-WardRV-1.5.0) (la version du TP) |
 | Jeu d'instructions | [The RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual/releases) |
 | Devkit | [NanoXplore_NX1H35S_DevKitV3_User_Guide](https://files.nanoxplore.com/f/79d605999def475da0ec/) |
 | Schematics | [NanoXplore_NX1H35S_DevKitV3_Schematics](https://files.nanoxplore.com/f/c5dcf72c018e44939a2f) |
 | NG-MEDIUM | [NanoXplore NX1H35AS Datasheet](https://files.nanoxplore.com/f/5ad5e8a333654fb2ac76) |
 
-Une copie des documents NanoXplore est disponible dans `doc/NG_MEDIUM`.
+Une copie des documents NanoXplore est disponible dans `doc/NG_MEDIUM` (schémas de la carte : `DK625 Board V3.pdf`).
 
 ---
 
@@ -132,12 +132,12 @@ Vous prenez en main l'environnement **Impulse** de NanoXplore sur un circuit tr�
 
 ![image](doc/ressources/labo-labo01.png)
 
-| Port | Direction | Largeur | Fonction |
+| Port | Direction | Type | Fonction |
 |---|---|---|---|
-| `switch_i` | entrée | 6 bits | interrupteurs S1 à S6 |
-| `led_n_o` | sortie | 8 bits | LEDs LD1 à LD8, **actives à l'état bas** |
+| `switch_i` | entrée | `std_logic_vector(5 downto 0)` | interrupteurs S1 à S6 |
+| `led_n_o` | sortie | `std_logic_vector(7 downto 0)` | LEDs LD1 à LD8, **actives à l'état bas** |
 
-`led_n_o[5:0]` est l'inverse de `switch_i[5:0]` ; `led_n_o[7:6]` est forcé à `0`.
+`led_n_o(5 downto 0)` est l'inverse de `switch_i(5 downto 0)` ; `led_n_o(7 downto 6)` est forcé à `0` : LD7 et LD8 restent allumées.
 
 ### Travail demandé
 
@@ -154,7 +154,7 @@ Vous prenez en main l'environnement **Impulse** de NanoXplore sur un circuit tr�
 
    | Onglet | Réglages |
    |---|---|
-   | 1. Set Project Information | Project Name `labo01`, Path `labo01/build` |
+   | 1. Set Project Information | Project Name `labo01`, Path : le chemin absolu de `labo01/build` (*Browse...*) |
    | 2. Add Sources | `labo01/src/labo01.vhd`, Top Cell Name `labo01`, Top Cell Library `work` |
    | 3. Add Constraints | rien |
    | 4. Select Devices | Device `NG-MEDIUM`, Package `LGA-625` |
