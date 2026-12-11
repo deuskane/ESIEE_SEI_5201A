@@ -139,13 +139,10 @@
           <mxGeometry x="20" y="70" width="40" height="40" as="geometry" />
         </mxCell>
         <mxCell id="dbgu" value="Debug&lt;br&gt;CPU USER" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
-          <mxGeometry x="80" y="65" width="130" height="50" as="geometry" />
-        </mxCell>
-        <mxCell id="dbgs" value="Debug&lt;br&gt;CPU superviseur" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
-          <mxGeometry x="240" y="65" width="140" height="50" as="geometry" />
+          <mxGeometry x="120" y="65" width="150" height="50" as="geometry" />
         </mxCell>
         <mxCell id="hwla" value="HWLA" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
-          <mxGeometry x="410" y="65" width="100" height="50" as="geometry" />
+          <mxGeometry x="340" y="65" width="120" height="50" as="geometry" />
         </mxCell>
         <mxCell id="tap" value="TAP d'injection&lt;br&gt;registre INJECT" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="540" y="65" width="170" height="50" as="geometry" />
@@ -159,16 +156,13 @@
         <mxCell id="j0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tdi" target="dbgu">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="j1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dbgu" target="dbgs">
+        <mxCell id="j1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dbgu" target="hwla">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="j2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dbgs" target="hwla">
+        <mxCell id="j2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hwla" target="tap">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="j3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hwla" target="tap">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="j4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tap" target="tdo">
+        <mxCell id="j3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="tap" target="tdo">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="jocd" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;dashed=1;" edge="1" parent="1" source="ocd" target="tap">
@@ -180,11 +174,11 @@
         <mxCell id="enc" value="safety_enc" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
           <mxGeometry x="140" y="290" width="100" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="xor" value="⊕" style="ellipse;whiteSpace=wrap;html=1;fontSize=18;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
-          <mxGeometry x="280" y="295" width="40" height="40" as="geometry" />
-        </mxCell>
         <mxCell id="reg" value="pc_r&lt;br&gt;(mot codé)" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;" vertex="1" parent="1">
-          <mxGeometry x="360" y="290" width="110" height="50" as="geometry" />
+          <mxGeometry x="275" y="290" width="110" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="xor" value="⊕" style="ellipse;whiteSpace=wrap;html=1;fontSize=18;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="430" y="295" width="40" height="40" as="geometry" />
         </mxCell>
         <mxCell id="dec" value="safety_dec" style="rounded=1;whiteSpace=wrap;html=1;fontSize=13;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
           <mxGeometry x="510" y="290" width="100" height="50" as="geometry" />
@@ -198,23 +192,23 @@
         <mxCell id="r0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="next" target="enc">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="r1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="enc" target="xor">
+        <mxCell id="r1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="enc" target="reg">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="r2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="xor" target="reg">
+        <mxCell id="r2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="reg" target="xor">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="r3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="reg" target="dec">
+        <mxCell id="r3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="xor" target="dec">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="r4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="dec" target="out">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="inj" value="inject_cpu (4 bits par CPU)&lt;br&gt;→ inject_i(1:0)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;strokeColor=#d79b00;strokeWidth=2;" edge="1" parent="1" source="tap" target="xor">
+        <mxCell id="inj" value="inject_cpu (4 bits par CPU, niveau jusqu'à l'écriture de 0)&lt;br&gt;→ inject_i(1:0)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=12;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;strokeColor=#d79b00;strokeWidth=2;" edge="1" parent="1" source="tap" target="xor">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="625" y="240" />
-              <mxPoint x="300" y="240" />
+              <mxPoint x="450" y="240" />
             </Array>
           </mxGeometry>
         </mxCell>
