@@ -382,17 +382,19 @@ Vous protégez les registres internes du processeur WardRV, d'abord par une pari
 
 ```bash
 cd labo04
-./init.sh   # copie le SoC du labo03, récupère WardRV, déclare dans fusesoc votre WardRV et votre Safety Package
+./init.sh               # copie le SoC et WardRV du labo03, déclare dans fusesoc votre WardRV et votre Safety Package
+cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
 ```
 
-- Sources du cœur : `asylum-processor-WardRV/hdl/fsm` (`WardRV_fsm.vhd`, `WardRV_fsm_fetch.vhd`, `WardRV_fsm_memory.vhd`...). Ne modifiez pas le debug (`WardRV_fsm_debug*`, `hdl/debug`) ni `WardRV_fsm_csr.vhd`.
+- Sources du cœur : `labo04/asylum-processor-WardRV/hdl/fsm` (`WardRV_fsm.vhd`, `WardRV_fsm_fetch.vhd`, `WardRV_fsm_memory.vhd`...). Ne modifiez pas le debug (`WardRV_fsm_debug*`, `WardRV_fsm_trigger.vhd`, `hdl/debug`) ni `WardRV_fsm_csr.vhd`.
 - Safety Package : ajoutez `asylum:utils:safety` au `depend` du fileset `files_hdl` de `WardRV.core`, et `use asylum.safety_pkg.all;` dans les fichiers concernés.
+- Gardez les deux protections, parité et TMR, au choix d'une constante (par exemple dans `WardRV_pkg.vhd`) : vous comparez leurs surcoûts. À la fin du labo, choisissez le **TMR** : les labos suivants partent de ce processeur.
 
 ### Travail demandé
 
 1. **Injection** : le TAP d'injection, dernier de la chaîne JTAG, envoie 4 impulsions à chaque processeur, sur l'entrée `inject_i` de `cpu_wrapper`, encore inutilisée (bits 0 et 1 : ce labo ; bits 2 et 3 : labo05).
    - Ajoutez une entrée `inject_i` de 4 bits à `WardRV_fsm` et `sbi_WardRV_fsm`, et reliez-la dans `cpu_wrapper`.
-   - `inject_i(0)` inverse `pc_r(2)`.
+   - `inject_i(0)` inverse une fois la valeur mémorisée de `pc_r(2)`, au cycle de l'impulsion.
    - Sur la carte (`make emu_ng_medium_soc1_wardrv_fsm_fault_debug`), injectez avec `picosoc_inject_cpu 0 0x1`. Que deviennent les lignes `Loop` ?
 
    Le JTAG et le terminal partagent TP2 et le câble : pas de lignes `Loop` pendant qu'OpenOCD tourne.
@@ -400,16 +402,17 @@ cd labo04
    | Étape | Commande |
    |---|---|
    | JTAG | S5 S6 à `10`, puis `tools/openocd/openocd.sh ft232r` |
-   | Injection | dans un autre terminal, `telnet localhost 4444`, puis `picosoc_inject_cpu <processeur> <masque>` |
+   | Injection | dans un autre terminal, `telnet localhost 4444`, puis `picosoc_inject_cpu <processeur> <masque>` (`<masque>` : les bits de `inject_i`, `0x1` = bit 0) |
    | Fin | `shutdown` (arrête OpenOCD), S5 S6 à `00`, puis `tools/uart/uart.sh /dev/ttyUSB0 9600` |
 
 2. **Parité** : chaque registre relevé au labo03 devient `safety_enc`, un registre qui mémorise le mot codé, puis `safety_dec` (`SAFETY_ALGO => USE_PARITY_EVEN`). `state_r` est d'un type énuméré : choisissez son codage.
    - L'injection inverse maintenant un bit du **mot codé** de `pc_r` : `inject_i(0)` le bit 2, `inject_i(1)` le bit 3.
 
 3. **Signaux d'erreur** : deux nouvelles sorties de `WardRV_fsm`, `sbi_WardRV_fsm` et `cpu_wrapper` :
-   - `error_corrected` : OU des `error_corrected_o` des décodeurs ;
+   - `error_corrected` : OU des `error_corrected_o` des décodeurs (le SoC ne l'utilise pas : observez-le dans les chronogrammes) ;
    - `error_uncorrected` : OU, **registre par registre**, de `error_detected_o and not error_corrected_o` ;
-   - dans `cpu_safety` (`SAFETY = "none"`), `error_uncorrected` pilote le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o`.
+   - dans `cpu_safety` (`SAFETY = "none"`), `error_uncorrected` pilote le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` ;
+   - dans la branche OpenBlaze8 de `cpu_wrapper`, forcez ces deux sorties à `'0'`.
 
    Que se passe-t-il avec un bit inversé (`0x1`), puis avec deux (`0x3`) ?
 
@@ -420,8 +423,8 @@ cd labo04
    | Cible `make` | Attendu |
    |---|---|
    | `sim_soc1_wardrv_fsm_fault_c_user_loop_sequence` | la suite de lignes `Loop` du labo03 |
-   | `sim_soc1_wardrv_fsm_fault_c_test_*` | les tests d'intégration passent |
-   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc` | `picosoc_inject_cpu 0 0x1` après 2 lignes `Loop` : qu'observez-vous ? |
+   | `make -k nonreg TARGETS_FILTER=soc1_wardrv_fsm_fault_c_test_` (commande complète) | les 10 tests d'intégration `sim_soc1_wardrv_fsm_fault_c_test_<ip>` passent |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc` | `picosoc_inject_cpu 0 0x1` après 2 lignes `Loop` : qu'observez-vous ? La cible échoue si le SoC USER est réinitialisé : avec la parité, c'est le comportement attendu |
    | `emu_ng_medium_soc1_wardrv_fsm_fault` | LUT, DFF et $F_{\max}$, relevés comme au labo03 |
    | `emu_ng_medium_soc1_wardrv_fsm_fault_debug` | sur la carte, `0x1` puis `0x3` : reset du superviseur (LD9 à LD11) ou non ? |
 
@@ -448,33 +451,35 @@ Vous protégez le banc de registres de WardRV (`x1` à `x31`) par l'ECC (SEC-DED
 
 ```bash
 cd labo05
-./init.sh   # copie le SoC et le processeur du labo04, avec leurs bibliothèques fusesoc
+./init.sh               # copie le SoC et le processeur du labo04 (registres en TMR), avec leurs bibliothèques fusesoc
+cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
 ```
 
-- Le banc de registres est `asylum-processor-WardRV/hdl/fsm/WardRV_fsm_regfile.vhd` : une RAM `ram_2r1w` de 32 mots de 32 bits, deux ports de lecture asynchrones (`rs1`, `rs2`) et un port d'écriture (`rd`). `x0` n'est jamais lu.
+- Le banc de registres est `labo05/asylum-processor-WardRV/hdl/fsm/WardRV_fsm_regfile.vhd` : une RAM `ram_2r1w` de 32 mots de 32 bits, deux ports de lecture asynchrones (`rs1`, `rs2`) et un port d'écriture (`rd`). `x0` n'est jamais lu.
 - **Tout le travail se fait dans ce module** (codage, décodage, injection, *scrubber*) : ajoutez-lui les ports nécessaires et reliez-les dans `WardRV_fsm.vhd`.
 
 ### Travail demandé
 
 1. **ECC** : la RAM stocke des mots de `encoded_size(32, USE_ECC)` bits, codés par `encode` à l'écriture et décodés par `decode` sur chaque port de lecture.
-   - Les erreurs des deux décodeurs s'ajoutent à `error_corrected` et `error_uncorrected` (labo04), seulement quand leur port lit (`rs1_re_i`, `rs2_re_i`).
+   - Les erreurs des deux décodeurs s'ajoutent à `error_corrected` et `error_uncorrected` (labo04), seulement quand leur port lit pour le programme (`rs1_re_i`, `rs2_re_i`, actifs pendant toute l'instruction qui utilise ce registre).
    - Une erreur simple est corrigée sans reset ; une erreur double provoque un reset du SoC USER.
 
-2. **Injection** : `inject_i(2)` et `inject_i(3)` inversent les bits 12 et 21 du **prochain mot codé écrit** (on ne peut pas modifier un mot déjà dans la RAM). Une impulsion dure un cycle : mémorisez la demande jusqu'à l'écriture.
+2. **Injection** : `inject_i(2)` et `inject_i(3)` inversent les bits 12 et 21 du **prochain mot codé écrit par le programme** dans `x1` à `x31` (on ne peut pas modifier un mot déjà dans la RAM). Une impulsion dure un cycle : mémorisez la demande jusqu'à l'écriture.
 
    Sans *scrubbing* : jusqu'à quand l'erreur reste-t-elle dans la RAM ? Que se passe-t-il à la lecture du registre ? Et si une deuxième erreur touche le même mot ?
 
 3. **Scrubbing** : le *scrubber* parcourt `x1` à `x31` et réécrit le mot corrigé quand `decode` a corrigé une erreur.
    - Relevez les états de `WardRV_fsm` où le processeur ne consomme aucune donnée lue et n'écrit pas dans le banc de registres.
-   - Utilisez **deux de ces états consécutifs** : dans le premier, lisez et décodez le registre pointé (un port de lecture) et mémorisez le mot corrigé ; dans le second, réécrivez-le si une erreur a été corrigée (port d'écriture), puis passez au registre suivant.
+   - Utilisez **deux de ces états consécutifs** : dans le premier, lisez et décodez le registre pointé (un port de lecture) et mémorisez le mot corrigé ; dans le second, réécrivez-le si une erreur a été corrigée (port d'écriture), puis passez au registre suivant. Le premier état peut durer plusieurs cycles.
+   - Les erreurs vues par le *scrubber* (lecture dans le premier état) s'ajoutent aussi à `error_corrected` et `error_uncorrected`.
 
 4. **Vérification** (ECC seul, puis ECC et *scrubbing*) :
 
    | Cible `make` | Attendu |
    |---|---|
-   | `sim_soc1_wardrv_fsm_fault_c_user_loop_sequence`, `sim_soc1_wardrv_fsm_fault_c_test_*` | comme au labo04 |
-   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single` | erreur simple (`0x8`) : pas de reset ; dans les chronogrammes, le mot faux écrit puis réparé par le *scrubber* |
-   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_double` | erreur double (`0xC`) : reset du SoC USER, la cible échoue. Qui la détecte en premier : le programme ou le *scrubber* ? |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_sequence`, les tests d'intégration, `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc` | comme au labo04 |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single` | erreur simple (`0x8`) : pas de reset. Dans les chronogrammes, le mot faux écrit, corrigé à chaque lecture, puis remplacé à la prochaine écriture du registre : par le programme ou par le *scrubber* ? |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_double` | erreur double (`0xC`) : reset du SoC USER, la cible **échoue : c'est attendu**. Qui la détecte en premier : le programme ou le *scrubber* ? |
    | `emu_ng_medium_soc1_wardrv_fsm_fault` | LUT, DFF, RAM et $F_{\max}$ |
    | `emu_ng_medium_soc1_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04) : `0x8` sans reset, `0xC` avec reset (LD9 à LD11) |
 
