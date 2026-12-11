@@ -26,12 +26,12 @@ Ce SoC, **PicoSoC**, est construit autour du processeur RISC-V **WardRV** (RV32I
 
 ![labo-preambule.png](doc/ressources/labo-preambule.png)
 
-7 labos, sur 4 séances de 4 h :
+Les travaux pratiques sont réparties en 7 labos :
 
 | Étape | Labo | Ce que vous modifiez |
 |---|---|---|
 | Prise en main de l'environnement | *labo01* | un circuit simple, sous Impulse |
-| Techniques de sûreté dans une bibliothèque | *labo02* | votre bibliothèque `safety_pkg` (parité, TMR, ECC) |
+| Implémentation d'une bibliothèqe de sûreté | *labo02* | votre bibliothèque `safety_pkg` (parité, TMR, ECC) |
 | Étude du SoC et du superviseur | *labo03* | rien : analyse du SoC et résultats de référence |
 | Sûreté dans le processeur | *labo04*, *labo05* | WardRV : registres protégés (parité, puis TMR), puis banc de registres ECC avec *scrubbing* |
 | Sûreté au niveau du SoC | *labo06*, *labo07* | `cpu_safety` : duplication (lock-step), puis triplication (TMR) du CPU |
@@ -78,15 +78,17 @@ Les outils utilisés sont :
 - **fusesoc** : gère les IPs et lance les simulations et les synthèses (appelé par les `Makefile` des labos) ;
 - **ghdl** : simulateur VHDL ;
 - **screen** : terminal série, pour dialoguer avec la carte (9600 bauds), lancé par le script `tools/uart/uart.sh` du SoC (voir le labo03). Pour quitter : `Ctrl-A`, puis `k`, puis `y` ;
-- **openocd** (0.12, par exemple xPack OpenOCD) et **gdb** RISC-V (`gdb-multiarch` ou `riscv-none-elf-gdb`) : debug du processeur sur la carte par JTAG ;
+- **openocd** (0.12, par exemple xPack OpenOCD) et **gdb** RISC-V (`riscv-none-elf-gdb`) : debug du processeur sur la carte par JTAG ;
 - **python3** : `hwla2vcd.py`, qui reconstruit les captures de l'analyseur logique embarqué (HWLA) ;
 - **gtkwave** : visualisation des chronogrammes (simulations, captures du HWLA).
 
+<!--
 > [!IMPORTANT]
 > Accès sans `sudo` aux câbles FTDI du SoC (câble USB-UART et JTAG, à partir du labo03) : une seule fois, après le labo02 (qui récupère le SoC), lancez `labo02/asylum-soc-picosoc/tools/udev/install.sh`, puis fermez et rouvrez la session.
 
 > [!WARNING]
 > Le port série de la carte (câble USB-UART) passe par la machine virtuelle : configurez son contrôleur USB en **USB 2.0 (EHCI)** ou **USB 3.0 (xHCI)**. Avec le contrôleur USB 1.1, des morceaux entiers des messages de la carte sont perdus.
+-->
 
 ---
 
@@ -119,7 +121,7 @@ Les sources de la formation sont hébergées sur le dépôt Git principal.
 Pour récupérer l'environnement de travail :
 
 ```bash
-git clone -b 2026_2027 https://github.com/deuskane/ESIEE_SEI_5201A.git
+git clone https://github.com/deuskane/ESIEE_SEI_5201A.git
 ```
 
 ---
@@ -162,17 +164,12 @@ Vous prenez en main l'environnement **Impulse** de NanoXplore sur un circuit tr�
 
    La fenêtre principale contient les sources (*Project*), les étapes du flot (*Flow Navigator* : SYNTHESIS, PLACE, ROUTE, BITSTREAM) et une console Python ; chaque action est enregistrée en Python dans `Transcript.py`.
 
-   <details>
-   <summary>Captures d'écran</summary>
-
    ![image](doc/ressources/labo-impulse_starting.png)
    ![image](doc/ressources/labo-impulse_project_1.png)
    ![image](doc/ressources/labo-impulse_project_2.png)
    ![image](doc/ressources/labo-impulse_project_4.png)
    ![image](doc/ressources/labo-impulse_project_5.png)
    ![image](doc/ressources/labo-impulse_work.png)
-
-   </details>
 
 3. **Synthèse** : lancez *SYNTHESIS* et corrigez `labo01.vhd` jusqu'à ce qu'elle passe sans erreur.
 
@@ -303,13 +300,12 @@ Le README du SoC (`asylum-soc-picosoc/README.md`) décrit son architecture, ses 
 
 ### Analyse du SoC
 
-1. **Processeur** : dans `labo03/asylum-processor-WardRV/hdl/fsm` (`sbi_WardRV_fsm.vhd` compris ; le pont `dmem2sbi` de `hdl/bridge` est hors du périmètre), listez les éléments mémorisants, **hors debug** (`WardRV_fsm_debug*`, `WardRV_fsm_trigger.vhd`), **hors CSR** (`WardRV_fsm_csr.vhd`) et hors signaux de simulation (`pending_report_r`) : taille, états où ils sont **produits** (écrits) et **consommés** (leur valeur est utilisée ; « tous » s'ils le sont à chaque cycle), conséquence d'un SEU selon l'état où il survient. Listez à part le banc de registres (`WardRV_fsm_regfile.vhd`, labo05).
+1. **Processeur** : dans `labo03/asylum-processor-WardRV/hdl/fsm` (`sbi_WardRV_fsm.vhd` compris ; le pont `dmem2sbi` de `hdl/bridge` est hors du périmètre), listez les éléments mémorisants, **hors debug** (`WardRV_fsm_debug*`, `WardRV_fsm_trigger.vhd`), **hors CSR** (`WardRV_fsm_csr.vhd`) et hors signaux de simulation (`pending_report_r`) : taille, états où ils sont **produits** (écrits) et **consommés** (leur valeur est utilisée ; « tous » s'ils le sont à chaque cycle), conséquence d'un SEU selon l'état où il survient. 
 
-   ![labo03](doc/ressources/labo-labo03.png)
+    
+  ![labo03](doc/ressources/labo-labo03.png)
 
-   | Registre | Taille | Produit en | Consommé en | Conséquence d'un SEU |
-   |---|---|---|---|---|
-
+ 
 2. **Superviseur** (`hdl/PicoSoC_top.vhd`, `hdl/cpu_safety.vhd`, `esw/system/supervisor.c`) : quels signaux du SoC USER observe-t-il (`diff_o` de `cpu_safety`, contrôleur d'interruptions) ? Quelles actions déclenche-t-il ? Que peut-il détecter avec `SAFETY = "none"` ?
 
 ### Simulation
