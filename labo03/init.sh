@@ -3,7 +3,7 @@
 # Initialization of a labo (labo03 to labo07) : the sources of the previous
 # labo are copied, so each labo starts from the work of the previous one.
 #   * asylum-soc-picosoc     : the SoC (cloned by labo02/init.sh)
-#   * asylum-processor-WardRV : the CPU, from labo04 (cloned at the tag of the
+#   * asylum-processor-WardRV : the CPU, from labo03 (cloned at the tag of the
 #                               version used by the SoC if the previous labo
 #                               has no copy)
 # FuseSoC libraries of the SoC (fusesoc.conf of asylum-soc-picosoc) : the SoC,
@@ -42,11 +42,11 @@ function init_main()
     # SoC of the previous labo
     cp -r ../${dirname_previous}/${work_repo} .
 
-    # CPU : copy of the previous labo, else (labo04) a clone at the tag
+    # CPU : copy of the previous labo, else (labo03) a clone at the tag
     if test -d ../${dirname_previous}/${cpu_repo};
     then
 	cp -r ../${dirname_previous}/${cpu_repo} .
-    elif test $((10#$dirname_current_number)) -ge 4;
+    elif test $((10#$dirname_current_number)) -ge 3;
     then
 	git clone --branch ${cpu_tag} ${git_url}/${cpu_repo}.git
     fi

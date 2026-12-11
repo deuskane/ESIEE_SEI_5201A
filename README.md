@@ -278,18 +278,20 @@ Le schéma *None* est déjà écrit. Pour les autres, les fonctions marquées `-
 
 ## labo03 : Étude du SoC (USER + Superviseur) et gestion des erreurs
 
-Vous étudiez le SoC **sans protection** (configuration `soc1`) : un processeur WardRV dans le SoC USER, surveillé par un SoC superviseur. Vous observez l'effet d'une faute et mesurez les **résultats de référence** des labos suivants. À partir de ce labo, vous modifiez directement les sources du processeur et du SoC ; le Safety Package du labo02 est réutilisé tel quel.
+Vous étudiez le SoC **sans protection** (configuration `soc1`) : un processeur WardRV dans le SoC USER, surveillé par un SoC superviseur. Vous observez l'effet d'une faute et mesurez les **résultats de référence** des labos suivants. À partir du labo04, vous modifiez directement les sources du processeur et du SoC ; le Safety Package du labo02 est réutilisé tel quel.
 
-![picosoc-overview.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-overview.png)
+![picosoc-overview.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/student/doc/picosoc-overview.png)
 
 ### Mise en place
 
 ```bash
 cd labo03
-./init.sh                 # copie le SoC du labo02
-cd asylum-soc-picosoc
+./init.sh                 # copie le SoC du labo02, récupère WardRV (version 1.5.0)
+cd asylum-soc-picosoc     # les commandes make et tools/ se lancent ici
 make help                 # les cibles du SoC
 ```
+
+Les `WARNING: Replacing asylum:...` de fusesoc sont normaux : vos copies locales (SoC, WardRV, Safety Package) remplacent celles d'asylum-cores. La version du SoC (`make help`) est 4.8.7.
 
 Le README du SoC (`asylum-soc-picosoc/README.md`) décrit son architecture, ses configurations et ses cibles. Configurations des labos :
 
@@ -301,7 +303,7 @@ Le README du SoC (`asylum-soc-picosoc/README.md`) décrit son architecture, ses 
 
 ### Analyse du SoC
 
-1. **Processeur** : dans les sources de WardRV ([asylum-processor-WardRV](https://github.com/deuskane/asylum-processor-WardRV), dossier `hdl/fsm`), listez les éléments mémorisants, **hors debug** (`WardRV_fsm_debug*`) **et hors CSR** (`WardRV_fsm_csr`) : taille, états où ils sont **produits** (écrits) et **consommés** (lus), conséquence d'un SEU selon l'état où il survient.
+1. **Processeur** : dans `labo03/asylum-processor-WardRV/hdl/fsm`, listez les éléments mémorisants, **hors debug** (`WardRV_fsm_debug*`, `WardRV_fsm_trigger.vhd`), **hors CSR** (`WardRV_fsm_csr.vhd`) et hors signaux de simulation (`pending_report_r`) : taille, états où ils sont **produits** (écrits) et **consommés** (leur valeur est utilisée ; « tous » s'ils le sont à chaque cycle), conséquence d'un SEU selon l'état où il survient. Listez à part le banc de registres (`WardRV_fsm_regfile.vhd`, labo05).
 
    ![labo03](doc/ressources/labo-labo03.png)
 
@@ -343,20 +345,22 @@ L'application de référence (`esw/demo/user_loop.c`) recopie les interrupteurs 
    tools/uart/uart.sh /dev/ttyUSB0 9600       # terminal : les lignes Loop
    ```
 
+   Le câble USB-UART est le `/dev/ttyUSB*` qui apparaît quand vous le branchez (`ls /dev/ttyUSB*` avant et après).
+
 3. **Entrées / sorties** :
 
    | Élément | Rôle |
    |---|---|
-   | S1 à S4 | interrupteurs du SoC USER, recopiés sur LD1 à LD4 |
-   | S11 | reset |
-   | S8, S9, S10 | injection d'une faute dans la copie 0, 1 ou 2 du processeur (en `soc1`, une seule copie : S8) |
+   | S1 à S4 | interrupteurs du SoC USER, recopiés sans inversion sur LD4 à LD1 (S1 sur LD4, S4 sur LD1) |
+   | S11 (bouton poussoir) | reset |
+   | S8, S9, S10 (boutons poussoirs) | injection d'une faute dans la copie 0, 1 ou 2 du processeur (en `soc1`, une seule copie : S8) |
    | LD9 à LD11 | compteur du superviseur : nombre de resets du SoC USER |
 
 4. **Injection** : appuyez brièvement sur **S8**. Que deviennent les lignes `Loop` et les LEDs LD1 à LD4 ? Le superviseur réagit-il (LD9 à LD11), et pourquoi ? Comment le système revient-il à la normale, et par quelle ligne l'application repart-elle ?
 
 ### Résultats de référence
 
-Relevez LUT, DFF et $F_{\max}$ de `soc1`, comme au labo02 : `instances.rpt` et `general.log` dans `build/asylum_soc_PicoSoC_<version>/emu_ng_medium_soc1_wardrv_fsm_fault-nxmap/work/routing/` (STA complète : `make sta` dans le dossier de la cible). Ils servent de référence aux labos 04 à 07.
+Relevez LUT, DFF et $F_{\max}$ de `soc1`, comme au labo02 : `instances.rpt` et `general.log` dans `build/asylum_soc_PicoSoC_4.8.7/emu_ng_medium_soc1_wardrv_fsm_fault-nxmap/work/routing/` (STA complète : `make sta` dans le dossier de la cible). Ils servent de référence aux labos 04 à 07.
 
 ### Questions
 
@@ -491,7 +495,7 @@ cd labo05
 
 La protection passe au niveau système : le processeur du SoC USER est **dupliqué**, la seconde copie s'exécute avec quelques cycles de retard et leurs sorties sont comparées en permanence (*lock-step*). Vous écrivez ce mode dans `cpu_safety` (configuration `soc2`).
 
-![picosoc-cpu_safety-lock_step.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-cpu_safety-lock_step.png)
+![picosoc-cpu_safety-lock_step.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/student/doc/picosoc-cpu_safety-lock_step.png)
 
 ### Mise en place
 
@@ -535,7 +539,7 @@ cd labo06
 
 Le processeur du SoC USER est **triplé** : les trois copies reçoivent les mêmes entrées au même cycle, et chaque sortie de `cpu_safety` est le vote majoritaire des trois. Vous écrivez ce mode dans `cpu_safety` (configuration `soc3`).
 
-![picosoc-cpu_safety-TMR.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/main/doc/picosoc-cpu_safety-TMR.png)
+![picosoc-cpu_safety-TMR.png](https://raw.githubusercontent.com/deuskane/asylum-soc-picosoc/refs/heads/student/doc/picosoc-cpu_safety-TMR.png)
 
 ### Mise en place
 
