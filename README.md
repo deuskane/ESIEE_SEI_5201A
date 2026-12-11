@@ -506,34 +506,35 @@ La protection passe au niveau système : le processeur du SoC USER est **dupliqu
 
 ```bash
 cd labo06
-./init.sh   # copie le SoC et le processeur du labo05, avec leurs bibliothèques fusesoc
+./init.sh               # copie le SoC et le processeur du labo05, avec leurs bibliothèques fusesoc
+cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
 ```
 
-- Dans `asylum-soc-picosoc/hdl/cpu_safety.vhd`, le bloc `gen_lock_step` (`SAFETY = "lock-step"`) est vide (assertion `not implemented`). Le commentaire au-dessus donne la spécification ; `gen_none` sert de modèle pour instancier un processeur.
-- Les cibles `soc2` commencent par `_` : elles échouent tant que le lock-step n'est pas écrit.
+- Dans `hdl/cpu_safety.vhd`, le bloc `gen_lock_step` (`SAFETY = "lock-step"`) est vide (assertion `not implemented`). Le commentaire au-dessus donne la spécification ; `gen_none` sert de modèle pour instancier un processeur.
+- Les cibles `soc2` commencent par `_` : elles échouent tant que le lock-step n'est pas écrit, et `make nonreg` ne les lance pas : lancez-les une par une.
 
 ### Travail demandé
 
 1. **Lock-step dans `cpu_safety`** :
    - deux copies de `cpu_wrapper` ; la copie 0 pilote les sorties de `cpu_safety` ;
-   - la copie 1 reçoit les entrées de la copie 0 retardées de `LOCK_STEP_DEPTH` cycles ;
+   - la copie 1 reçoit les entrées de la copie 0 retardées de `LOCK_STEP_DEPTH` cycles, reset compris : il est appliqué tout de suite et relâché `LOCK_STEP_DEPTH` cycles plus tard ;
    - les sorties de la copie 0, retardées de même, sont comparées à celles de la copie 1 : une différence met à `1` le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` jusqu'au reset ;
-   - les `error_uncorrected` des deux copies (labo04) s'ajoutent à ce bit ;
+   - les `error_uncorrected` des deux copies (labo04) s'ajoutent (OU) à la différence, avant le registre qui la maintient jusqu'au reset ;
    - injection : `inject_error_i(i)` inverse un bit de l'instruction de la copie `i` (comme dans `gen_none`) ; les 4 bits de la copie `i` de `inject_cpu_i` vont à l'entrée `inject_i` de son `cpu_wrapper`.
 
 2. **Vérification** :
 
    | Cible `make` | Attendu |
    |---|---|
-   | `_sim_soc2_wardrv_fsm_fault_c_user_loop` | scénario `sequence` : l'application de référence ; scénario `fault_lock_step` : une faute dans chaque copie, reset du SoC USER. Mesurez les cycles entre l'injection et `diff_o` |
+   | `_sim_soc2_wardrv_fsm_fault_c_user_loop` | scénario `sequence` : l'application de référence ; scénario `fault_lock_step` : une faute dans chaque copie, reset du SoC USER. Mesurez les cycles entre `inject_error_i` et `diff_o` de `cpu_safety` |
    | `_emu_ng_medium_soc2_wardrv_fsm_fault` | LUT, DFF, RAM et $F_{\max}$ ; sur la carte, S8 (copie 0) puis S9 (copie 1) : reset du SoC USER (LD9 à LD11), lignes `Loop` depuis 0 |
    | `_emu_ng_medium_soc2_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04), avec une capture HWLA (`picosoc_hwla_dump`) déclenchée sur l'injection : `picosoc_inject_cpu 1 0x1`, puis `0x3` plusieurs fois. `diff` se lève-t-il, et après combien de cycles ? |
 
 ### Questions
 
-1. À quoi sert `LOCK_STEP_DEPTH` ? Quelle valeur choisir entre **0**, **2** et **10** ? Justifiez.
+1. À quoi sert `LOCK_STEP_DEPTH` (2 par défaut) ? Que se passerait-il avec **0**, puis avec **10** ?
 2. Délai entre l'injection et la détection, en simulation et sur la carte (HWLA). De quoi dépend-il ?
-3. Pourquoi `0x1` ne lève-t-il pas `diff`, alors que `0x3` est détecté ? Pourquoi `0x3` n'est-il pas détecté à chaque fois ? Qu'apporte le lock-step à un processeur déjà durci ?
+3. Avec les registres en TMR du labo04 : pourquoi `0x1` ne lève-t-il pas `diff`, alors que `0x3` est détecté ? Pourquoi `0x3` n'est-il pas détecté à chaque fois ? Qu'apporte le lock-step à un processeur déjà durci ?
 4. Une faute qui ne modifie aucune sortie du processeur est-elle détectée ? Donnez un exemple.
 5. Le lock-step détecte, mais ne corrige pas : que fait le superviseur ? Que perd l'application ?
 6. Surcoût en LUT, DFF et RAM, et impact sur $F_{\max}$ par rapport aux labos précédents.
@@ -550,18 +551,19 @@ Le processeur du SoC USER est **triplé** : les trois copies reçoivent les mêm
 
 ```bash
 cd labo07
-./init.sh   # copie le SoC (avec votre lock-step) et le processeur du labo06
+./init.sh               # copie le SoC (avec votre lock-step) et le processeur du labo06
+cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
 ```
 
-- Dans `asylum-soc-picosoc/hdl/cpu_safety.vhd`, le bloc `gen_tmr` (`SAFETY = "tmr"`) est vide (assertion `not implemented`) ; le commentaire au-dessus donne la spécification.
+- Dans `hdl/cpu_safety.vhd`, le bloc `gen_tmr` (`SAFETY = "tmr"`) est vide (assertion `not implemented`) ; le commentaire au-dessus donne la spécification.
 - Le superviseur de `soc3` est compilé avec `-DSAFETY_TMR` (`esw/system/supervisor.c`) : il masque une première erreur et fait un reset du SoC USER à la suivante.
-- Les cibles `soc3` commencent par `_` : elles échouent tant que le TMR n'est pas écrit.
+- Les cibles `soc3` commencent par `_` : elles échouent tant que le TMR n'est pas écrit (à lancer une par une, comme au labo06).
 
 ### Travail demandé
 
 1. **TMR dans `cpu_safety`** :
    - trois copies de `cpu_wrapper`, avec les mêmes entrées au même cycle ;
-   - chaque sortie de `cpu_safety` est le vote majoritaire bit à bit des trois copies (le TMR de votre Safety Package peut servir) ;
+   - chaque sortie de `cpu_safety` est le vote majoritaire bit à bit des trois copies. Le TMR de votre Safety Package peut servir : ajoutez alors `asylum:utils:safety` au `depend` du fileset `files_hdl` de `PicoSoC.core`, et `use asylum.safety_pkg.all;` ;
    - `diff_o` : la copie `i` est comparée à la copie `i+1 mod 3`, et chaque différence met à `1` son bit (`PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1`, `_CPU1_VS_CPU2`, `_CPU2_VS_CPU0`) jusqu'au reset ;
    - les `error_uncorrected` de la copie `i` (labo04) s'ajoutent aux deux bits de `diff_o` qui la concernent ;
    - injection : comme au labo06, pour les trois copies.
@@ -580,7 +582,7 @@ cd labo07
 2. Après une première erreur votée, que devient la copie fautive ? Le système est-il encore protégé ? Comment la resynchroniser sans reset ?
 3. Le voteur est-il protégé ? Que se passe-t-il pour une faute dans le voteur ?
 4. Surcoût en LUT, DFF et RAM, et impact sur $F_{\max}$ par rapport au lock-step et aux labos précédents.
-5. **Synthèse des labos** : comparez les configurations (labo03 sans protection, labo04 parité / TMR des registres, labo05 ECC du banc de registres, labo06 lock-step, labo07 TMR) :
+5. **Synthèse des labos** : comparez les configurations (labo03 sans protection, labo04 parité / TMR des registres, labo05 ECC du banc de registres, labo06 lock-step, labo07 TMR). Erreurs détectées et corrigées : les fautes que la configuration traite (SEU d'un registre du processeur, du banc de registres, faute d'une copie entière du processeur) :
 
    | Configuration | LUT | DFF | RAM | $F_{\max}$ | Erreurs détectées | Erreurs corrigées | Reset de l'application |
    |---|---|---|---|---|---|---|---|
