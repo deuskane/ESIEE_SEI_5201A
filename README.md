@@ -535,7 +535,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
 
 1. À quoi sert `LOCK_STEP_DEPTH` (2 par défaut) ? Que se passerait-il avec **0**, puis avec **10** ?
 2. Délai entre l'injection et la détection, en simulation et sur la carte (HWLA). De quoi dépend-il ?
-3. Avec les registres en TMR du labo04 : pourquoi `0x1` ne lève-t-il pas `diff`, alors que `0x3` est détecté ? Pourquoi `0x3` n'est-il pas détecté à chaque fois ? Qu'apporte le lock-step à un processeur déjà durci ?
+3. Avec les registres en TMR du labo04 : pourquoi `0x1` ne lève-t-il pas `diff`, alors que `0x3` est détecté ? Dans quel cas `0x3` peut-il ne pas être détecté ? Qu'apporte le lock-step à un processeur déjà durci ?
 4. Une faute qui ne modifie aucune sortie du processeur est-elle détectée ? Donnez un exemple.
 5. Le lock-step détecte, mais ne corrige pas : que fait le superviseur ? Que perd l'application ?
 6. Surcoût en LUT, DFF et RAM, et impact sur $F_{\max}$ par rapport aux labos précédents.
@@ -575,7 +575,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    |---|---|
    | `_sim_soc3_wardrv_fsm_fault_c_user_loop` | scénario `fault_tmr` : une faute dans la copie 0 (votée, le programme continue), puis dans la copie 1 (seconde erreur : reset du SoC USER), puis dans les copies 2 et 0 |
    | `_emu_ng_medium_soc3_wardrv_fsm_fault` | LUT, DFF, RAM et $F_{\max}$ ; sur la carte, S8 : les lignes `Loop` continuent ; puis S9 : reset du SoC USER (LD9 à LD11) |
-   | `_emu_ng_medium_soc3_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04), avec une capture HWLA : `picosoc_inject_cpu <copie> 0x1`, puis `0x3`. Quels bits de `diff` se lèvent, pour une faute dans chaque copie ? |
+   | `_emu_ng_medium_soc3_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04), avec une capture HWLA : `picosoc_inject_cpu <copie> 0x1`, puis `0x3`, puis `picosoc_inject_cpu <copie> 0` (fin de l'injection). Quels bits de `diff` se lèvent, pour une faute dans chaque copie ? |
 
 ### Questions
 
