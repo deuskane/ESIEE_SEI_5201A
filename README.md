@@ -607,74 +607,54 @@ cd labo04
 
 ## labo05 : CPU – Banc de registres ECC et Scrubbing
 
-Dans ce laboratoire, vous protégez **le banc de registres du processeur WardRV** (`x1` à `x31`) par le code ECC (SEC-DED) de votre Safety Package (labo02), puis vous ajoutez un balayage actif (*scrubbing*) qui répare les erreurs avant qu'elles ne s'accumulent.
+Vous protégez le banc de registres de WardRV (`x1` à `x31`) par l'ECC (SEC-DED) de votre Safety Package, puis vous ajoutez un *scrubber* qui répare les erreurs avant qu'elles ne s'accumulent.
+
+![labo05](doc/ressources/labo-labo05.png)
 
 ### Mise en place
 
-1. Placez-vous dans le dossier `labo05` et exécutez le script d'initialisation : il copie le SoC et le processeur du labo04, avec leurs bibliothèques **fusesoc**.
+```bash
+cd labo05
+./init.sh   # copie le SoC et le processeur du labo04, avec leurs bibliothèques fusesoc
+```
 
-   ```bash
-   cd labo05
-   ./init.sh
-   ```
-
-2. Le banc de registres est dans `asylum-processor-WardRV/hdl/fsm/WardRV_fsm_regfile.vhd` : une RAM `ram_2r1w` de 32 mots de 32 bits, avec deux ports de lecture asynchrones (`rs1`, `rs2`) et un port d'écriture (`rd`). `x0` n'est jamais lu (il vaut toujours 0).
-
-   **Tout le travail de ce labo se fait dans ce module** : codage, décodage, injection et *scrubber*. Ajoutez à son entité les ports dont il a besoin (états de la machine à états, injection, signaux d'erreur) et reliez-les dans `WardRV_fsm.vhd`.
-
+- Le banc de registres est `asylum-processor-WardRV/hdl/fsm/WardRV_fsm_regfile.vhd` : une RAM `ram_2r1w` de 32 mots de 32 bits, deux ports de lecture asynchrones (`rs1`, `rs2`) et un port d'écriture (`rd`). `x0` n'est jamais lu.
+- **Tout le travail se fait dans ce module** (codage, décodage, injection, *scrubber*) : ajoutez-lui les ports nécessaires et reliez-les dans `WardRV_fsm.vhd`.
 
 ### Travail demandé
 
-1. **Banc de registres ECC** :
-   - la RAM stocke des mots codés de `encoded_size(32, USE_ECC)` bits ;
-   - le mot écrit est codé par `encode`, chacun des deux mots lus est décodé par `decode` ;
-   - les deux décodeurs s'ajoutent aux signaux d'erreur du processeur (`error_corrected`, `error_uncorrected`, labo04) : une erreur simple est corrigée sans prévenir le superviseur, une erreur double est signalée (`diff_o`) et le superviseur fait un reset du SoC USER ;
-   - l'erreur d'un décodeur ne compte que si son port lit (`rs1_re_i`, `rs2_re_i`).
+1. **ECC** : la RAM stocke des mots de `encoded_size(32, USE_ECC)` bits, codés par `encode` à l'écriture et décodés par `decode` sur chaque port de lecture.
+   - Les erreurs des deux décodeurs s'ajoutent à `error_corrected` et `error_uncorrected` (labo04), seulement quand leur port lit (`rs1_re_i`, `rs2_re_i`).
+   - Une erreur simple est corrigée sans reset ; une erreur double provoque un reset du SoC USER.
 
-2. **Injection d'erreur** : implémentez l'injection par les bits 2 et 3 de l'entrée d'injection du processeur : chacun inverse un bit différent du **prochain mot codé écrit** dans le banc de registres (la RAM ne permet pas d'inverser un bit déjà mémorisé).
-   - `inject_i(2)` inverse le bit 12 du mot codé ;
-   - `inject_i(3)` inverse le bit 21 du mot codé ;
-   - attention, une impulsion ne dure qu'un cycle : mémorisez les demandes jusqu'à cette écriture ;
-   - sans *scrubbing* :
-     - jusqu'à quand l'erreur est-elle présente dans le banc de registres ?
-     - que se passe-t-il lors de la lecture d'un registre avec une erreur ?
-     - que se passe-t-il si une deuxième erreur touche le même mot entre-temps ?
+2. **Injection** : `inject_i(2)` et `inject_i(3)` inversent les bits 12 et 21 du **prochain mot codé écrit** (on ne peut pas modifier un mot déjà dans la RAM). Une impulsion dure un cycle : mémorisez la demande jusqu'à l'écriture.
 
-3. **Scrubbing** : le *scrubber* parcourt le banc de registres (`x1` à `x31`), relit chaque mot et réécrit le mot corrigé quand `decode` a corrigé une erreur.
-   - Relevez dans la machine à états de `WardRV_fsm` les états où le processeur ne consomme pas de donnée lue et n'écrit pas dans le banc de registres. Le *scrubber* y emprunte un port de lecture ou le port d'écriture sans gêner l'instruction en cours.
-   - Utilisez **deux de ces états consécutifs** : dans le premier, le *scrubber* lit et décode le registre pointé (un port de lecture, à l'adresse du *scrubber*), et mémorise le mot corrigé ; dans le second, il le réécrit si une erreur a été corrigée (port d'écriture), puis il passe au registre suivant.
+   Sans *scrubbing* : jusqu'à quand l'erreur reste-t-elle dans la RAM ? Que se passe-t-il à la lecture du registre ? Et si une deuxième erreur touche le même mot ?
 
-4. **Simulation** : le comportement du processeur ne doit pas changer.
+3. **Scrubbing** : le *scrubber* parcourt `x1` à `x31` et réécrit le mot corrigé quand `decode` a corrigé une erreur.
+   - Relevez les états de `WardRV_fsm` où le processeur ne consomme aucune donnée lue et n'écrit pas dans le banc de registres.
+   - Utilisez **deux de ces états consécutifs** : dans le premier, lisez et décodez le registre pointé (un port de lecture) et mémorisez le mot corrigé ; dans le second, réécrivez-le si une erreur a été corrigée (port d'écriture), puis passez au registre suivant.
 
-   ```bash
-   make sim_soc1_wardrv_fsm_fault_c_user_loop_sequence   # l'application de référence
-   make sim_soc1_wardrv_fsm_fault_c_test_uart            # et les autres tests d'intégration sim_soc1_wardrv_fsm_fault_c_test_*
-   ```
+4. **Vérification** (ECC seul, puis ECC et *scrubbing*) :
 
-   Injection dans le banc de registres pendant l'application de référence :
+   | Cible `make` | Attendu |
+   |---|---|
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_sequence`, `sim_soc1_wardrv_fsm_fault_c_test_*` | comme au labo04 |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single` | erreur simple (`0x8`) : pas de reset ; dans les chronogrammes, le mot faux écrit puis réparé par le *scrubber* |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_double` | erreur double (`0xC`) : reset du SoC USER, la cible échoue. Qui la détecte en premier : le programme ou le *scrubber* ? |
+   | `emu_ng_medium_soc1_wardrv_fsm_fault` | LUT, DFF, RAM et $F_{\max}$ |
+   | `emu_ng_medium_soc1_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04) : `0x8` sans reset, `0xC` avec reset (LD9 à LD11) |
 
-   ```bash
-   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single   # erreur simple : inject_i(3) de la copie 0 (picosoc_inject_cpu 0 0x8)
-   make sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_double   # erreur double : inject_i(3) et inject_i(2) (picosoc_inject_cpu 0 0xC)
-   ```
-
-   - `_single` doit passer (erreur simple corrigée, sans reset) : observez dans les chronogrammes le mot faux écrit dans la RAM, puis sa réparation par le *scrubber*.
-   - `_double` doit échouer : l'erreur double est détectée et non corrigée, le superviseur fait un reset du SoC USER. Qui la détecte en premier : une lecture du programme ou le *scrubber* ?
-
-   Au démarrage, le contenu de la RAM n'est pas initialisé (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution. Le reset du superviseur ne vide pas non plus la RAM : votre solution traite-t-elle aussi le mot avec une erreur double ?
-
-5. **Synthèse et évaluation** (ECC seul, puis ECC et scrubbing) : ressources (LUT, DFF, RAM) et fréquence maximale, comme au labo03 (`make emu_ng_medium_soc1_wardrv_fsm_fault`).
-
-6. **Validation sur la carte** (bitstream avec le debug) : après `picosoc_inject_cpu 0 0x8`, les lignes `Loop` continuent sans reset du superviseur ; après `picosoc_inject_cpu 0 0xC`, le superviseur fait un reset du SoC USER (LD9 à LD11) et les lignes `Loop` repartent de 0. Le HWLA n'observe que les bus du processeur et `diff`, pas le banc de registres : la réparation par le *scrubber* s'observe en simulation (`sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_regfile_single`).
+   Au démarrage, la RAM n'est pas initialisée (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution. Traite-t-elle aussi le mot avec une erreur double, que le reset du superviseur ne vide pas ?
 
 ### Questions
 
-1. Taille du mot codé et surcoût mémoire du banc de registres ECC.
-2. Lorsqu'une erreur intervient dans une case du banc de registres, quel est le nombre de cycles d'horloge **minimum** et **maximum** avant sa correction effective par le *scrubber* ?
+1. Taille du mot codé et surcoût mémoire du banc de registres.
+2. Nombre de cycles **minimum** et **maximum** entre une erreur dans le banc de registres et sa correction par le *scrubber*.
 3. Pourquoi le *scrubbing* est-il nécessaire alors que chaque lecture corrige déjà l'erreur ?
 4. Erreur double : qui la détecte, que fait le superviseur, et que devient le mot faux après le reset du SoC USER ?
-5. Surcoût en surface (LUT, DFF, RAM) et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
-6. Quels éléments mémorisants du processeur restent sans protection après ce labo ?
+5. Surcoût en LUT, DFF et RAM, et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
+6. Quels éléments mémorisants du processeur restent sans protection ?
 
 ---
 
