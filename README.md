@@ -166,9 +166,7 @@ git clone -b 2026_2027 https://github.com/deuskane/ESIEE_SEI_5201A.git
 
 ## labo01 : Prise en main de l'outil Impulse
 
-Dans cette première partie, vous allez prendre en main l'environnement **Impulse** de NanoXplore, sur un circuit très simple : les interrupteurs de la carte commandent ses LEDs.
-
-Vous allez dérouler tout le flot FPGA : description VHDL, synthèse, affectation des E/S, placement, routage, génération du bitstream, puis programmation de la carte.
+Vous prenez en main l'environnement **Impulse** de NanoXplore sur un circuit très simple, où les interrupteurs de la carte commandent ses LEDs, en déroulant tout le flot FPGA : VHDL, synthèse, affectation des E/S, placement, routage, bitstream et programmation de la carte.
 
 ### Spécification
 
@@ -179,96 +177,63 @@ Vous allez dérouler tout le flot FPGA : description VHDL, synthèse, affectatio
 | `switch_i` | entrée | 6 bits | interrupteurs S1 à S6 |
 | `led_n_o` | sortie | 8 bits | LEDs LD1 à LD8, **actives à l'état bas** |
 
-- `led_n_o[5:0]` est l'inverse de `switch_i[5:0]`.
-- `led_n_o[7:6]` est forcé à `0`.
+`led_n_o[5:0]` est l'inverse de `switch_i[5:0]` ; `led_n_o[7:6]` est forcé à `0`.
 
 ### Travail demandé
 
-1. Éditez le fichier `labo01/src/labo01.vhd` : déclarez les ports de l'entité `labo01` et décrivez son architecture.
+1. **VHDL** : dans `labo01/src/labo01.vhd`, déclarez les ports de l'entité `labo01` et décrivez son architecture.
 
-2. Dans le répertoire `labo01`, créez le répertoire `build`, placez-vous dedans, puis lancez la commande **impulse**.
+2. **Projet Impulse** : lancez Impulse dans un répertoire `build`, puis créez un projet (*Create New Project* ou *File > Project*) et sauvegardez-le (*File > Save Project*) :
+
+   ```bash
+   cd labo01
+   mkdir build
+   cd build
+   impulse
+   ```
+
+   | Onglet | Réglages |
+   |---|---|
+   | 1. Set Project Information | Project Name `labo01`, Path `labo01/build` |
+   | 2. Add Sources | `labo01/src/labo01.vhd`, Top Cell Name `labo01`, Top Cell Library `work` |
+   | 3. Add Constraints | rien |
+   | 4. Select Devices | Device `NG-MEDIUM`, Package `LGA-625` |
+   | 5. Project Summary | vérifiez, puis **Finish** |
+
+   La fenêtre principale contient les sources (*Project*), les étapes du flot (*Flow Navigator* : SYNTHESIS, PLACE, ROUTE, BITSTREAM) et une console Python ; chaque action est enregistrée en Python dans `Transcript.py`.
+
+   <details>
+   <summary>Captures d'écran</summary>
 
    ![image](doc/ressources/labo-impulse_starting.png)
-
-3. Créez un nouveau projet (*Create New Project* ou *File > Project*) :
-   - **Onglet « 1. Set Project Information »**
-     - Project Name : `labo01`
-     - Path : `labo01/build`
-
-     ![image](doc/ressources/labo-impulse_project_1.png)
-
-   - **Onglet « 2. Add Sources »**
-     - Ajoutez `labo01/src/labo01.vhd`
-     - Top Cell Name : `labo01`
-     - Top Cell Library : `work`
-
-     ![image](doc/ressources/labo-impulse_project_2.png)
-
-   - **Onglet « 3. Add Constraints »** : rien à ajouter.
-   - **Onglet « 4. Select Devices »**
-     - Device : `NG-MEDIUM`
-     - Package : `LGA-625`
-
-     ![image](doc/ressources/labo-impulse_project_4.png)
-
-   - **Onglet « 5. Project Summary »** : vérifiez, puis cliquez sur **Finish**.
-
-     ![image](doc/ressources/labo-impulse_project_5.png)
-
-4. Sauvegardez votre projet (*File > Save Project*).
-
-   La fenêtre principale contient la liste des sources (*Project*), les étapes du flot (*Flow Navigator* : SYNTHESIS, PLACE, ROUTE, BITSTREAM) et une console Python. Chaque action de l'interface est enregistrée en Python dans le fichier `Transcript.py`.
-
+   ![image](doc/ressources/labo-impulse_project_1.png)
+   ![image](doc/ressources/labo-impulse_project_2.png)
+   ![image](doc/ressources/labo-impulse_project_4.png)
+   ![image](doc/ressources/labo-impulse_project_5.png)
    ![image](doc/ressources/labo-impulse_work.png)
 
-5. **Synthèse** : lancez *SYNTHESIS*. Corrigez `labo01.vhd` jusqu'à ce que la synthèse s'exécute sans erreur.
+   </details>
 
-6. **Affectation des E/S** (onglet *I/O*) : affectez chaque port à une broche du FPGA, selon le tableau ci-dessous.
+3. **Synthèse** : lancez *SYNTHESIS* et corrigez `labo01.vhd` jusqu'à ce qu'elle passe sans erreur.
 
-   | HDL Name | FPGA Name | PCB Name |
-   |---|---|---|
-   | led_n_o[0] | IOB0_D01P | LD1 |
-   | led_n_o[1] | IOB0_D03N | LD2 |
-   | led_n_o[2] | IOB0_D03P | LD3 |
-   | led_n_o[3] | IOB1_D05N | LD4 |
-   | led_n_o[4] | IOB1_D05P | LD5 |
-   | led_n_o[5] | IOB1_D06N | LD6 |
-   | led_n_o[6] | IOB1_D06P | LD7 |
-   | led_n_o[7] | IOB1_D02N | LD8 |
-   | switch_i[0] | IOB10_D09P | S1 |
-   | switch_i[1] | IOB10_D03P | S2 |
-   | switch_i[2] | IOB10_D03N | S3 |
-   | switch_i[3] | IOB10_D04P | S4 |
-   | switch_i[4] | IOB10_D09N | S5 |
-   | switch_i[5] | IOB10_D04N | S6 |
+4. **Affectation des E/S** (onglet *I/O*) : affectez les broches, réglez la tension des bancs (imposée par la carte, *DevKit User Guide* § 3.3.2 : IOB0 et IOB1 à 3.3V, IOB10 à 1.8V), exportez la configuration dans `labo01/src/pads.py` et sauvegardez le projet.
 
-   Réglez ensuite la tension de chaque banc d'E/S :
+   | HDL Name | FPGA Name | PCB Name | | HDL Name | FPGA Name | PCB Name |
+   |---|---|---|---|---|---|---|
+   | led_n_o[0] | IOB0_D01P | LD1 | | switch_i[0] | IOB10_D09P | S1 |
+   | led_n_o[1] | IOB0_D03N | LD2 | | switch_i[1] | IOB10_D03P | S2 |
+   | led_n_o[2] | IOB0_D03P | LD3 | | switch_i[2] | IOB10_D03N | S3 |
+   | led_n_o[3] | IOB1_D05N | LD4 | | switch_i[3] | IOB10_D04P | S4 |
+   | led_n_o[4] | IOB1_D05P | LD5 | | switch_i[4] | IOB10_D09N | S5 |
+   | led_n_o[5] | IOB1_D06N | LD6 | | switch_i[5] | IOB10_D04N | S6 |
+   | led_n_o[6] | IOB1_D06P | LD7 | | | | |
+   | led_n_o[7] | IOB1_D02N | LD8 | | | | |
 
-   | Bank Name | Voltage |
-   |---|---|
-   | IOB0 | 3.3V |
-   | IOB1 | 3.3V |
-   | IOB10 | 1.8V |
-
-   Ces tensions sont imposées par la carte (voir le *DevKit User Guide*, § 3.3.2).
-
-   Exportez cette configuration dans `labo01/src/pads.py`.
-
-7. Sauvegardez le projet.
-
-8. Lancez **Place**, **Route**, puis **Bitstream**.
-
-   Le rapport des ressources utilisées est disponible dans le menu *Reports*. Il doit ressembler à celui-ci :
+5. **Place, Route, Bitstream** : lancez-les dans l'ordre. Le rapport des ressources (menu *Reports*) doit ressembler à celui-ci :
 
    ![image](doc/ressources/labo01_instances.png)
 
-9. Téléchargez le bitstream sur la carte (depuis `labo01/build/nxmap`) :
-
-   ```bash
-   nxbase2 labo01.nxb
-   ```
-
-10. Vérifiez sur la carte le comportement des LEDs pour chaque position des interrupteurs.
+6. **Carte** : programmez le bitstream (`nxbase2 labo01.nxb` dans `labo01/build/nxmap`), puis vérifiez les LEDs pour chaque position des interrupteurs.
 
 > [!TIP]
 > Si Impulse refuse de démarrer à cause de la licence, relancez le serveur de licences avec `scripts/license_restart.sh`.
