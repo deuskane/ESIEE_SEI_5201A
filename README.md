@@ -412,7 +412,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    - dans `cpu_safety` (`SAFETY = "none"`), `error_uncorrected` pilote le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` ;
    - dans la branche OpenBlaze8 de `cpu_wrapper`, forcez ces deux sorties à `'0'`.
 
-   Que se passe-t-il avec un bit inversé (`0x1`), puis avec deux (`0x3`) ?
+   Que se passe-t-il avec un bit inversé (`0x1`), puis avec deux (`0x3`) ? L'injection est un niveau : l'erreur est encore là après le reset du SoC USER, attendez-vous à plusieurs resets jusqu'à la fin de l'injection.
 
 4. **TMR** : passez en `SAFETY_ALGO => USE_TMR`. `inject_i(0)` inverse le bit 3 du mot codé, `inject_i(1)` le bit 35 (le bit 3 d'une autre copie). Mêmes essais : `0x1`, puis `0x3`.
 
@@ -422,7 +422,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    |---|---|
    | `sim_soc1_wardrv_fsm_fault_c_user_loop_sequence` | la suite de lignes `Loop` du labo03 |
    | `make -k nonreg TARGETS_FILTER=soc1_wardrv_fsm_fault_c_test_` (commande complète) | les 10 tests d'intégration `sim_soc1_wardrv_fsm_fault_c_test_<ip>` passent |
-   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc` | après 2 lignes `Loop`, le banc de test écrit le masque `0x1`, le maintient 100 µs, puis écrit 0 : qu'observez-vous ? La cible échoue si les lignes `Loop` s'arrêtent, deviennent fausses ou repartent de 0 : sans protection et avec la parité, c'est le comportement attendu. Pour `0x3` : `fusesoc run --target sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc asylum:soc:PicoSoC:4.8.8 --TB_INJECT_CPU=3` |
+   | `sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc` | après 2 lignes `Loop`, le banc de test écrit le masque `0x1`, le maintient 100 µs, puis écrit 0 : qu'observez-vous ? La cible échoue si les lignes `Loop` s'arrêtent, deviennent fausses ou repartent de 0 : à l'étape 1 (sans protection) et avec la parité, c'est le comportement attendu. Pour `0x3` : `fusesoc run --target sim_soc1_wardrv_fsm_fault_c_user_loop_inject_cpu_pc asylum:soc:PicoSoC:4.8.8 --TB_INJECT_CPU=3` |
    | `emu_ng_medium_soc1_wardrv_fsm_fault` | LUT, DFF et $F_{\max}$, relevés comme au labo03 |
    | `emu_ng_medium_soc1_wardrv_fsm_fault_debug` | sur la carte, `0x1` puis `0x3` : reset du SoC USER par le superviseur (LD9 à LD11) ou non ? |
 
@@ -434,7 +434,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
 4. Surcoût en LUT et DFF, et impact sur $F_{\max}$ de la parité et du TMR, par rapport au labo03. Expliquez l'impact sur la fréquence.
 5. Avec deux copies fausses du même bit, que valent `error_detected_o` et `error_corrected_o` ? Le superviseur est-il prévenu ? Que devient le programme ?
 6. Avec la parité, une erreur dans un registre réécrit avant d'être consommé provoque-t-elle un reset ? Donnez des exemples (registre, état) à l'aide de votre tableau du labo03. Comment ne signaler que les erreurs consommées ?
-7. Pourquoi calculer `error_uncorrected` registre par registre, plutôt que `(OU des error_detected_o) and not (OU des error_corrected_o)` ? Donnez un cas où les deux diffèrent.
+7. Pourquoi calculer `error_uncorrected` registre par registre, plutôt que `(OU des error_detected_o) and not (OU des error_corrected_o)` ? Donnez un cas où les deux diffèrent (pensez au labo05 : registres en TMR et banc de registres en ECC).
 8. Quels éléments mémorisants du processeur restent sans protection ?
 
 ---
@@ -462,7 +462,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    - Les erreurs des deux décodeurs s'ajoutent à `error_corrected` et `error_uncorrected` (labo04), seulement quand leur port lit pour le programme : `rs1_re_i` (ou `rs2_re_i`) à 1 et un registre autre que `x0` (le module ne lit jamais `x0`). Ces signaux viennent du décodage de `inst_r` : ils restent à 1 jusqu'au FETCH suivant compris.
    - Une erreur simple est corrigée sans reset ; une erreur double provoque un reset du SoC USER.
 
-2. **Injection** : une demande (front montant de `inject_i(2)` ou `inject_i(3)`) inverse le bit 12 ou 21 du **prochain mot codé écrit par le programme** dans `x1` à `x31` (on ne peut pas modifier un mot déjà dans la RAM). Mémorisez la demande jusqu'à cette écriture : une seule écriture est touchée par demande, même si la demande reste active.
+2. **Injection** : une demande (front montant de `inject_i(2)` ou `inject_i(3)`) inverse le bit 12 ou 21 du **prochain mot codé écrit par le programme** dans `x1` à `x31` (on ne peut pas modifier un mot déjà dans la RAM). Mémorisez la demande jusqu'à cette écriture : une seule écriture est touchée par demande, même si la demande reste active. Une erreur double fait un reset du SoC USER pendant que la demande est encore active : remettez le registre qui détecte le front à `1` au reset, pour qu'une demande déjà présente ne soit pas prise pour une nouvelle.
 
    Sans *scrubbing* : jusqu'à quand l'erreur reste-t-elle dans la RAM ? Que se passe-t-il à la lecture du registre ? Et si une deuxième erreur touche le même mot ?
 
@@ -470,6 +470,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    - Relevez les états de `WardRV_fsm` où le processeur ne consomme aucune donnée lue et n'écrit pas dans le banc de registres.
    - Utilisez **deux de ces états consécutifs** : dans le premier, lisez et décodez le registre pointé (un port de lecture) et mémorisez le mot corrigé ; dans le second, réécrivez-le si une erreur a été corrigée (port d'écriture), puis passez au registre suivant. Le premier état peut durer plusieurs cycles.
    - Les erreurs vues par le *scrubber* (lecture dans le premier état) s'ajoutent aussi à `error_corrected` et `error_uncorrected`. Pendant qu'il emprunte un port de lecture, les erreurs de ce port sont les siennes : ne les comptez pas aussi pour le programme.
+   - Au démarrage, la RAM n'est pas initialisée (`'U'` en simulation, une valeur quelconque sur la carte) : le *scrubber* lit aussi les registres jamais écrits, et leur décodage donne des indicateurs d'erreur faux (`'X'` en simulation). Prévoyez une solution avant la vérification.
 
 4. **Vérification** (ECC seul, puis ECC et *scrubbing*) :
 
@@ -482,16 +483,15 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    | `emu_ng_medium_soc1_wardrv_fsm_fault` | LUT, DFF, RAM et $F_{\max}$ |
    | `emu_ng_medium_soc1_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04) : `0x8` sans reset, `0xC` avec reset (LD9 à LD11) |
 
-   Au démarrage, la RAM n'est pas initialisée (`'U'` en simulation) : que lit le *scrubber* dans un registre jamais écrit ? Proposez une solution. Traite-t-elle aussi le mot avec une erreur double, que le reset du superviseur ne vide pas ?
-
 ### Questions
 
 1. Taille du mot codé et surcoût mémoire du banc de registres.
 2. Nombre de cycles **minimum** et **maximum** entre une erreur dans le banc de registres et sa correction par le *scrubber*.
 3. Pourquoi le *scrubbing* est-il nécessaire alors que chaque lecture corrige déjà l'erreur ?
 4. Erreur double : qui la détecte, que fait le superviseur, et que devient le mot faux après le reset du SoC USER ?
-5. Surcoût en LUT, DFF et RAM, et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
-6. Quels éléments mémorisants du processeur restent sans protection ?
+5. Registres jamais écrits : quelle solution avez-vous choisie ? Traite-t-elle aussi le mot avec une erreur double, que le reset du superviseur ne vide pas ?
+6. Surcoût en LUT, DFF et RAM, et impact sur $F_{\max}$ de l'ECC et du *scrubber*, par rapport aux labos 03 et 04.
+7. Quels éléments mémorisants du processeur restent sans protection ?
 
 ---
 
@@ -520,7 +520,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    - les sorties de la copie 0, retardées de même, sont comparées à celles de la copie 1 : une différence met à `1` le bit `PICOSOC_SUPERVISOR_GIC_CPU0_VS_CPU1` de `diff_o` jusqu'au reset ;
    - les `error_uncorrected` des deux copies (labo04) s'ajoutent (OU) à la différence, avant le registre qui la maintient jusqu'au reset ;
    - injection : `inject_error_i(i)` inverse un bit de l'instruction de la copie `i` (comme dans `gen_none`) ; les 4 bits de la copie `i` de `inject_cpu_i` vont à l'entrée `inject_i` de son `cpu_wrapper`.
-   - les enregistrements de bus `sbi_ini_t` et `sbi_tgt_t` (`sbi_pkg`) ont des champs non contraints : déclarez-en des sous-types contraints pour les registres de retard ; `"/="` de `sbi_pkg` compare deux `sbi_ini_t`.
+   - les enregistrements de bus `sbi_ini_t` et `sbi_tgt_t` ([`sbi_pkg`](https://github.com/deuskane/asylum-utils-pkg/blob/asylum-utils-pkg-1.12.0/hdl/sbi_pkg.vhd), dépendance `asylum:utils:pkg:1.12.0`) ont des champs non contraints : déclarez-en des sous-types contraints pour les registres de retard ; `"/="` de `sbi_pkg` compare deux `sbi_ini_t`.
 
 2. **Vérification** :
 
@@ -529,7 +529,7 @@ cd asylum-soc-picosoc   # les commandes make et tools/ se lancent ici
    | `_sim_soc2_wardrv_fsm_fault_c_user_loop` | scénario `sequence` : l'application de référence ; scénario `fault_lock_step` : une faute dans chaque copie, reset du SoC USER. Dans les chronogrammes (`dut.fst`, `gtkwave`), mesurez les cycles entre le front montant de `inject_error_i` de `cpu_safety` (sortie du piège d'injection, pas le bouton) et celui de `diff_o` |
    | `_sim_soc2_wardrv_fsm_fault_c_user_openocd_hwla` | co-simulation OpenOCD, sans carte : capture HWLA déclenchée sur l'injection, décodée par `hwla2vcd.py` (pour préparer la capture sur la carte) |
    | `_emu_ng_medium_soc2_wardrv_fsm_fault` | LUT, DFF, RAM et $F_{\max}$ ; sur la carte, S8 (copie 0) puis S9 (copie 1) : reset du SoC USER (LD9 à LD11), lignes `Loop` depuis 0 |
-   | `_emu_ng_medium_soc2_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04), avec une capture HWLA (`picosoc_hwla_dump`) déclenchée sur l'injection : `picosoc_inject_cpu 1 0x1`, puis `0x3` plusieurs fois (`picosoc_inject_cpu 1 0` entre deux essais). `diff` se lève-t-il, et après combien de cycles ? |
+   | `_emu_ng_medium_soc2_wardrv_fsm_fault_debug` | sur la carte (procédure du labo04), avec une capture HWLA déclenchée sur l'injection (`picosoc_hwla_dump <fichier>`, puis décodage par `hwla2vcd.py` : README du SoC, section *Debug: HWLA*) : `picosoc_inject_cpu 1 0x1`, puis `0x3` plusieurs fois (`picosoc_inject_cpu 1 0` entre deux essais). `diff` se lève-t-il, et après combien de cycles ? |
 
 ### Questions
 
