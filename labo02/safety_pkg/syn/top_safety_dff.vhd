@@ -21,7 +21,7 @@ use     asylum.safety_pkg.all;
 entity top_safety_dff is
     generic (
         WIDTH             : natural   := 32;
-        SAFETY_ALGO       : safety_algo_t := USE_NONE;
+        SAFETY_ALGO       : string    := "USE_NONE";
         SELF_REFRESH      : boolean   := false
     );
     port (
@@ -43,6 +43,18 @@ architecture rtl of top_safety_dff is
     signal data_o_r      : std_logic_vector(WIDTH - 1 downto 0);
     signal err_det_r     : std_logic;
     signal err_cor_r     : std_logic;
+
+    function to_safety_algo(val : string) return safety_algo_t is
+    begin
+        case val is
+            when "USE_NONE"       => return USE_NONE;
+            when "USE_PARITY_ODD" => return USE_PARITY_ODD;
+            when "USE_PARITY_EVEN"=> return USE_PARITY_EVEN;
+            when "USE_TMR"        => return USE_TMR;
+            when "USE_ECC"        => return USE_ECC;
+            when others           => return USE_NONE; -- ou report / assert en simulation
+        end case;
+    end function to_safety_algo;
 begin
 
     process (clk_i, arst_b_i)
@@ -59,7 +71,7 @@ begin
     safety_dff_inst : safety_dff
         generic map (
             WIDTH        => WIDTH,
-            SAFETY_ALGO  => SAFETY_ALGO,
+            SAFETY_ALGO  => to_safety_algo(SAFETY_ALGO),
             SELF_REFRESH => SELF_REFRESH
         )
         port map (
