@@ -46,15 +46,26 @@ architecture rtl of top_safety_dff is
 
     function to_safety_algo(val : string) return safety_algo_t is
     begin
-        case val is
-            when "USE_NONE"       => return USE_NONE;
-            when "USE_PARITY_ODD" => return USE_PARITY_ODD;
-            when "USE_PARITY_EVEN"=> return USE_PARITY_EVEN;
-            when "USE_TMR"        => return USE_TMR;
-            when "USE_ECC"        => return USE_ECC;
-            when others           => return USE_NONE; -- ou report / assert en simulation
-        end case;
-    end function to_safety_algo;
+        if val = "USE_NONE"
+        then
+            return USE_NONE;
+        elsif val = "USE_PARITY_ODD"
+        then
+            return USE_PARITY_ODD;
+        elsif val = "USE_PARITY_EVEN" 
+        then
+            return USE_PARITY_EVEN;
+        elsif val = "USE_TMR" 
+        then
+            return USE_TMR;
+        elsif val = "USE_ECC" 
+        then
+            return USE_ECC;
+        else
+            return USE_NONE;
+        end if;
+    end function;
+    
 begin
 
     process (clk_i, arst_b_i)
